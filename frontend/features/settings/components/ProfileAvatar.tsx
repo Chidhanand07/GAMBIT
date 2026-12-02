@@ -1,4 +1,4 @@
-import { AvatarImage } from '@/components/ui/AvatarImage';
+import { AvatarContent } from '@/components/ui/AvatarFallback';
 import { cn } from '@/lib/design/cn';
 
 const SIZES = {
@@ -7,8 +7,8 @@ const SIZES = {
     44: 'h-11 w-11 text-[15px]',
 } as const;
 
-/** A round accent avatar: the photo when there is one, else the initial (decorative). */
-export function ProfileAvatar({ name, src, size }: { name: string; src: string | null; size: keyof typeof SIZES }) {
+/** A round accent avatar: the photo when there is one, else the brand avatar (decorative, ADR 0012). `name` is not drawn. */
+export function ProfileAvatar({ src, size }: { name: string; src: string | null; size: keyof typeof SIZES }) {
     return (
         <span
             aria-hidden="true"
@@ -17,7 +17,7 @@ export function ProfileAvatar({ name, src, size }: { name: string; src: string |
                 SIZES[size],
             )}
         >
-            {src ? <AvatarImage src={src} size={size} /> : (name.charAt(0) || '?').toUpperCase()}
+            <AvatarContent src={src} size={size} />
         </span>
     );
 }

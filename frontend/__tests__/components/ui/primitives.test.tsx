@@ -127,7 +127,9 @@ describe('Avatar, Pill, StatTile, Card', () => {
         const { container, rerender } = render(<Avatar name="maverick" status="online" />)
         const avatar = container.firstElementChild!
         expect(avatar).toHaveAttribute('aria-hidden', 'true')
-        expect(avatar).toHaveTextContent('M')
+        // No photo: the shared brand avatar, not the initial (ADR 0012).
+        expect(avatar).not.toHaveTextContent('M')
+        expect(avatar.querySelector('img[data-avatar-fallback]')).not.toBeNull()
         expect(avatar.querySelector('.bg-success')).not.toBeNull()
         rerender(<Avatar name="maverick" src="https://img.test/a.png" />)
         expect(container.querySelector('img[src="https://img.test/a.png"]')).not.toBeNull()

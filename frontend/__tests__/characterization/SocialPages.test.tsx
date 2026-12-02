@@ -74,7 +74,7 @@ describe('challenge/[username]', () => {
         await renderChallenge()
         expect(screen.getByText('Bobby')).toBeInTheDocument()
         expect(screen.getByText('@bob · 1333 Rapid')).toBeInTheDocument()
-        expect(screen.getByText('B')).toBeInTheDocument()
+        expect(document.querySelector('img[data-avatar-fallback]')).not.toBeNull() // brand avatar (ADR 0012)
         expect(screen.getByText('Bobby').closest('a')).toHaveAttribute('href', '/profile/bob')
         // [A3] was: legacy `border-accent bg-accent/10` classes — now the design's segmented Tabs
         expect(screen.getByRole('button', { name: '10 min' })).toHaveAttribute('aria-pressed', 'true')
@@ -293,8 +293,10 @@ describe('leaderboard', () => {
         expect(within(podium()!).getByText('#1')).toBeInTheDocument()
         const rows = dataRows()
         expect(rows).toHaveLength(4)
-        expect(rows[0].textContent).toBe('1AAce@a1800rapid1040%')
-        expect(rows[2].textContent).toBe('3Cc@c1600rapid00%')
+        // Photo-less players show the brand avatar, not their initial (ADR 0012).
+        expect(rows[0].textContent).toBe('1Ace@a1800rapid1040%')
+        expect(rows[0].querySelector('img[data-avatar-fallback]')).not.toBeNull()
+        expect(rows[2].textContent).toBe('3c@c1600rapid00%')
         expect(within(rows[0]).getByRole('link', { name: 'Ace' })).toHaveAttribute('href', '/profile/a')
         expect(screen.getByText('Total players').previousSibling!.textContent).toBe('4')
         expect(screen.getByText('Avg rating').previousSibling!.textContent).toBe('1650')
@@ -305,7 +307,7 @@ describe('leaderboard', () => {
         await flush()
         expect(fetchMock.mock.calls.map(c => c[0])).toEqual(['/api/leaderboard?field=rating_all', '/api/leaderboard?field=rating_bullet'])
         expect(screen.getByRole('button', { name: 'Bullet' })).toHaveAttribute('aria-pressed', 'true')
-        expect(dataRows()[0].textContent).toBe('1AAce@a1700bullet1040%')
+        expect(dataRows()[0].textContent).toBe('1Ace@a1700bullet1040%')
     })
 
     test('fewer than three players: no podium; non-ok response shows the empty state', async () => {

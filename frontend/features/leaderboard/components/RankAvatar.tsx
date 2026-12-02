@@ -1,4 +1,4 @@
-import { AvatarImage } from '@/components/ui/AvatarImage';
+import { AvatarContent } from '@/components/ui/AvatarFallback';
 import { cn } from '@/lib/design/cn';
 
 /** Leaderboard.dc.html avatars: table row (40px), podium (56px) and the champion (72px). */
@@ -11,6 +11,7 @@ const SIZES = {
 export type RankAvatarSize = keyof typeof SIZES;
 
 interface RankAvatarProps {
+    /** Not drawn: without a photo the shared brand avatar is shown (ADR 0012). */
     initial: string;
     src: string | null;
     size: RankAvatarSize;
@@ -18,8 +19,8 @@ interface RankAvatarProps {
     gold?: boolean;
 }
 
-/** The initial (or photo) in a circle; decorative, the name is printed beside it. */
-export function RankAvatar({ initial, src, size, gold = false }: RankAvatarProps) {
+/** The photo (or the brand avatar) in a circle; decorative, the name is printed beside it. */
+export function RankAvatar({ src, size, gold = false }: RankAvatarProps) {
     const s = SIZES[size];
     return (
         <span
@@ -32,7 +33,7 @@ export function RankAvatar({ initial, src, size, gold = false }: RankAvatarProps
                 size !== 'champion' && 'box-content border-1.5 border-line',
             )}
         >
-            {src ? <AvatarImage src={src} size={s.px} /> : initial}
+            <AvatarContent src={src} size={s.px} />
         </span>
     );
 }
