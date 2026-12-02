@@ -1,0 +1,64 @@
+# Engine memory profile (ADR 0014). Builds the engine image from the PR's base and head,
+# runs chess-engine/scripts/mem_profile.py against each under `docker run --memory=512m`
+# (Render free: 512 MB), and writes the before/after table to the job summary.
+# The head image must stay under the budget (ADR 0015): peak < 350 MiB in every scenario
+# and no growth over 300 moves. No secrets: the engine key is a throwaway and the review
+# scenario talks to a local PostgREST stub, never a real database.
+name: Engine memory
+
+on:
+  pull_request:
+    paths:
+      - chess-engine/**
+      - render.yaml
+      - .github/workflows/engine-memory.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-memory-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  profile:
+    name: Engine memory (512 MiB)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install python-chess==1.999
+
+      - name: Build the base image (before)
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add /tmp/base "${{ github.event.pull_request.base.sha }}"
+          docker build -q -t gambit-engine:base /tmp/base/chess-engine
+      - name: Build the head image (after)
+        run: docker build -q -t gambit-engine:head chess-engine
+
+      # Base runs with the pool size production runs today (STOCKFISH_POOL_SIZE=2 on Render).
+      - name: Profile before
+        if: github.event_name == 'pull_request'
+        working-directory: chess-engine
+        run: |
+          python scripts/mem_profile.py --image gambit-engine:base --label "before (base, pool 2)" \
+            --pool-size 2 --json /tmp/before.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Profile after
+        working-directory: chess-engine
+        run: |
+          python scripts/mem_profile.py --image gambit-engine:head --label "after (head, pool 1)" \
+            --pool-size 1 --json /tmp/after.json --max-peak-mb 350 --max-growth 0.10 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engine-memory-profile
+          path: /tmp/*.json
+          if-no-files-found: ignore
