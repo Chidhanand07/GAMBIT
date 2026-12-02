@@ -17,7 +17,7 @@ import time
 import pytest
 
 import engine
-from tests.conftest import REAL_POOL_SIZE
+from tests.conftest import REAL_POOL_SIZE, health_core
 
 START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 SHORT_TIMEOUT = 0.2
@@ -91,7 +91,7 @@ def test_health_still_answers_while_the_pool_is_busy(client, saturate):
     started = time.monotonic()
     res = client.get("/health")
     assert res.status_code == 200
-    assert res.json() == {"status": "ok", "engine": "online"}
+    assert health_core(res) == {"status": "ok", "engine": "online"}
     assert time.monotonic() - started < IMMEDIATE_SECONDS
 
 

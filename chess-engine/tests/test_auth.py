@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 import config
 import main
-from tests.conftest import ENGINE_TEST_KEY
+from tests.conftest import ENGINE_TEST_KEY, health_core
 
 START = chess.STARTING_FEN
 GAME_ID = "11111111-1111-4111-8111-111111111111"
@@ -102,7 +102,7 @@ def test_non_ascii_key_is_rejected_not_a_500(anonymous):
 
 
 def test_health_stays_public_and_minimal(anonymous, monkeypatch):
-    assert anonymous.get("/health").json() == {"status": "ok", "engine": "Engine unavailable"}
+    assert health_core(anonymous.get("/health")) == {"status": "ok", "engine": "Engine unavailable"}
     monkeypatch.setattr(config, "ENGINE_SHARED_SECRET", "")
     assert TestClient(main.app).get("/health").status_code == 200
 

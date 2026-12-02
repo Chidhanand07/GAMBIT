@@ -14,7 +14,7 @@ conftest.py).
 import time
 
 import engine
-from tests.conftest import ENGINE_TEST_KEY, REAL_POOL_SIZE
+from tests.conftest import ENGINE_TEST_KEY, REAL_POOL_SIZE, health_core
 
 POOL_SIZE = REAL_POOL_SIZE
 START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -23,7 +23,7 @@ HEALTH_MAX_SECONDS = 0.5
 
 
 def test_health_returns_its_engine_to_the_pool(client, real_pool):
-    assert client.get("/health").json() == {"status": "ok", "engine": "online"}
+    assert health_core(client.get("/health")) == {"status": "ok", "engine": "online"}
     assert real_pool.qsize() == POOL_SIZE
 
 
@@ -46,10 +46,10 @@ def test_health_reports_unavailable_without_hanging_when_the_pool_is_empty(clien
         real_pool.get_nowait()
     monkeypatch.setattr(engine._pool, "get", lambda timeout=None: (_ for _ in ()).throw(engine._queue.Empty()))
     started = time.monotonic()
-    assert client.get("/health").json() == {"status": "ok", "engine": "online"}
+    assert health_core(client.get("/health")) == {"status": "ok", "engine": "online"}
     assert time.monotonic() - started < HEALTH_MAX_SECONDS
 
 
 def test_health_reports_unavailable_when_no_stockfish_could_start(client, real_pool, monkeypatch):
     monkeypatch.setattr(engine, "_pool_capacity", 0)
-    assert client.get("/health").json() == {"status": "ok", "engine": "Engine unavailable"}
+    assert health_core(client.get("/health")) == {"status": "ok", "engine": "Engine unavailable"}
