@@ -3841,3 +3841,28 @@ move (PREMOVE).**
 - **Caveat.** Checked on a local Postgres 17 replay whose `auth` schema and Supabase roles are stubs
   with Supabase's default privileges on `public`; the "Database (Supabase)" CI job runs it on the real
   stack.
+
+## F-170
+
+**The landing hero draws its pieces with server-safe `PieceArt`; a test walks the Server Component
+graph so no server module calls into a client module again.** (Landing 500 fix, PR 1.)
+
+- **Context.** `https://gambit-jet.vercel.app/` returned HTTP 500 (React #441, the production form
+  of a Server Components render error). Reproduced with `next build && next start`: every request to
+  `/` logged "Attempted to call usePieceSet() from the server but usePieceSet is on the client".
+  F-147 made `components/chess/Piece.tsx` call `usePieceSet()` (from the `'use client'` module
+  `pieceSets.tsx`), but `Piece.tsx` itself had no directive, and the landing's `HeroBoard` is a
+  Server Component. The build passes (the error is thrown per request), Jest ignores `'use client'`,
+  and the landing e2e workflow that would have caught it is report-only, so it shipped.
+- **Options.** (a) `'use client'` on `HeroBoard`; (b) `'use client'` on `Piece.tsx` only; (c) split
+  the artwork into a hook-free `pieceArt.tsx` (`PieceArt` takes the set as a prop) and make `Piece`
+  the `'use client'` wrapper that reads the context.
+- **Decision.** (c). F-147 applies the user's set to "every Board and the promotion picker"; the hero
+  is a fixed Gambit position that F-110 keeps free of client JavaScript, so it draws
+  `<PieceArt set="gambit">`. `Piece.tsx` now carries `'use client'`, so any future server importer
+  renders it as a client component instead of crashing.
+- **Guard.** `__tests__/app/serverComponents.test.tsx`: (1) a static walk of the import graph from
+  every file under `app/` (as Next does: stop at `'use client'`), failing when a server module calls
+  a React hook or a client module's export; (2) renders `/` as a Server Component with every client
+  module replaced by a renderable, non-callable reference (Flight semantics). Both fail on the old
+  code with the production message's cause. The walk found no other server page with the pattern.
