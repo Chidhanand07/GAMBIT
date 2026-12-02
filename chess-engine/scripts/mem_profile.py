@@ -201,11 +201,12 @@ class BotGame:
 
 
 def sample_peak(container: str, stop: threading.Event, out: list) -> None:
+    """memory.current every 0.5 s from container start (so a startup OOM is still seen)."""
     while not stop.is_set():
         try:
             out.append(read_memory(container)["current_mb"])
-        except subprocess.CalledProcessError:
-            return
+        except (subprocess.CalledProcessError, ValueError):
+            pass  # not started yet, or already gone
         stop.wait(0.5)
 
 
@@ -277,22 +278,31 @@ def run_scenario(name: str, args: argparse.Namespace) -> dict:
     container = start_container(args.image, args.memory, args.pool_size)
     samples: list[float] = []
     stop = threading.Event()
+    threading.Thread(target=sample_peak, args=(container, stop, samples), daemon=True).start()
     try:
-        health = wait_healthy()
-        threading.Thread(target=sample_peak, args=(container, stop, samples), daemon=True).start()
-        try:
-            result = SCENARIOS[name](container)
-            result["processes_mb"] = {k: round(v, 1) for k, v in read_processes(container).items()}
-        except (subprocess.CalledProcessError, urllib.error.URLError, ConnectionError, TimeoutError) as e:
-            # The container died (e.g. the OOM killer took uvicorn): report it, keep the last sample.
-            result = {"error": repr(e), "memory": _last_memory(samples)}
-        result["health"] = health
-        result["container"] = container_state(container)
-        result["max_sampled_current_mb"] = round(max(samples, default=0.0), 1)
-        return result
+        return _measure(name, container, samples)
     finally:
         stop.set()
         stop_container(container)
+
+
+def _measure(name: str, container: str, samples: list[float]) -> dict:
+    try:
+        health = wait_healthy()
+        result = SCENARIOS[name](container)
+        result["processes_mb"] = {k: round(v, 1) for k, v in read_processes(container).items()}
+        result["health"] = health
+    except (RuntimeError, subprocess.CalledProcessError, urllib.error.URLError, ConnectionError, TimeoutError) as e:
+        # Never started, or died (e.g. the OOM killer took uvicorn): report it with the last samples.
+        result = {"error": repr(e), "memory": _last_memory(samples), "log_tail": _log_tail(container)}
+    result["container"] = container_state(container)
+    result["max_sampled_current_mb"] = round(max(samples, default=0.0), 1)
+    return result
+
+
+def _log_tail(container: str, lines: int = 15) -> str:
+    out = subprocess.run(["docker", "logs", "--tail", str(lines), container], capture_output=True, text=True)
+    return (out.stdout + out.stderr)[-2000:]
 
 
 def _last_memory(samples: list[float]) -> dict:

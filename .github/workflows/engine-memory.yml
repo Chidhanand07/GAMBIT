@@ -44,14 +44,17 @@ jobs:
         run: docker build -q -t gambit-engine:head chess-engine
 
       # Base runs with the pool size production runs today (STOCKFISH_POOL_SIZE=2 on Render).
+      # `shell: bash` runs with -o pipefail, so `| tee` cannot hide a failing profile.
       - name: Profile before
         if: github.event_name == 'pull_request'
         working-directory: chess-engine
+        shell: bash
         run: |
           python scripts/mem_profile.py --image gambit-engine:base --label "before (base, pool 2)" \
             --pool-size 2 --json /tmp/before.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Profile after
         working-directory: chess-engine
+        shell: bash
         run: |
           python scripts/mem_profile.py --image gambit-engine:head --label "after (head, pool 1)" \
             --pool-size 1 --json /tmp/after.json --max-peak-mb 350 --max-growth 0.10 | tee -a "$GITHUB_STEP_SUMMARY"
