@@ -2,7 +2,7 @@
  * lib/safeRedirect.ts [S6]: a post-sign-in destination taken from a query parameter is
  * followed only when it is a path on this site. Everything else falls back to /lobby.
  */
-import { DEFAULT_REDIRECT_PATH, safeRedirectPath } from '@/lib/safeRedirect'
+import { DEFAULT_REDIRECT_PATH, postSignInPath, safeRedirectPath } from '@/lib/safeRedirect'
 
 const ORIGIN = 'https://gambit.example'
 /** Where a browser (or `new URL(next, request.url)`) would actually end up. */
@@ -100,4 +100,30 @@ describe('safeRedirectPath', () => {
         const hostile = ['https://evil.example', '//evil.example', '/\\evil.example', '/\t/evil.example', '/.//evil.example', 'javascript:alert(1)']
         for (const value of hostile) expect(landsOn(safeRedirectPath(value))).toBe(ORIGIN)
     })
+})
+
+describe('postSignInPath (ADR 0005): where a user goes right after signing in', () => {
+    test.each([['/lobby'], ['/game/abc?x=1'], ['/join/tok'], ['/loginhelp'], ['/signups/x'], ['/authors']])(
+        'keeps %s',
+        (path) => expect(postSignInPath(path)).toBe(path),
+    )
+
+    test.each([
+        ['/login'],
+        ['/login?redirect=%2Flobby'],
+        ['/login/'],
+        ['/login#x'],
+        ['/signup'],
+        ['/auth/callback?code=x'],
+        ['/auth/exchange'],
+        ['/reset-password'],
+        ['/./login'],
+    ])('never sends a signed-in user back to the auth page %s', (path) => {
+        expect(postSignInPath(path)).toBe(DEFAULT_REDIRECT_PATH)
+    })
+
+    test.each([['https://evil.example'], ['//evil.example'], [null], [undefined], ['']])(
+        'still refuses %p like safeRedirectPath',
+        (candidate) => expect(postSignInPath(candidate)).toBe(DEFAULT_REDIRECT_PATH),
+    )
 })

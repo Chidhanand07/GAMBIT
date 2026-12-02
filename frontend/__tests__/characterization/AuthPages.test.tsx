@@ -25,6 +25,19 @@ const auth = {
     signInWithPassword: jest.fn(),
 }
 jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ auth }) }))
+// After a sign-in the pages do a full page load (ADR 0005), not router.push/replace.
+const fullPageLoad = jest.fn()
+jest.mock('@/features/auth/signup', () => ({
+    ...jest.requireActual('@/features/auth/signup'),
+    fullPageLoad: (url: string) => fullPageLoad(url),
+}))
+/** The same-origin paths fully loaded so far (origin stripped; anything off-site would fail). */
+const loads = () =>
+    fullPageLoad.mock.calls.map(([url]: [string]) => {
+        const u = new URL(url)
+        expect(u.origin).toBe(window.location.origin)
+        return u.pathname + u.search + u.hash
+    })
 
 import ExchangePage from '@/app/auth/exchange/page'
 import LoginPage from '@/app/login/page'
@@ -51,13 +64,21 @@ afterEach(() => {
 })
 
 describe('auth/exchange', () => {
-    test('PKCE code: exchanges it and replaces to `next`', async () => {
+    test('PKCE code: exchanges it and fully loads `next` (ADR 0005)', async () => {
         searchParams = new URLSearchParams('code=c_FAKE&next=/profile/x')
         auth.exchangeCodeForSession.mockResolvedValue({ error: null })
         render(<ExchangePage />)
         await flush()
         expect(auth.exchangeCodeForSession).toHaveBeenCalledWith('c_FAKE')
-        expect(replace.mock.calls).toEqual([['/profile/x']])
+        expect(loads()).toEqual(['/profile/x'])
+    })
+
+    test('PKCE code: next=/login is not followed after sign-in, so the flow cannot loop (ADR 0005)', async () => {
+        searchParams = new URLSearchParams('code=c_FAKE&next=%2Flogin%3Fredirect%3D%252Flobby')
+        auth.exchangeCodeForSession.mockResolvedValue({ error: null })
+        render(<ExchangePage />)
+        await flush()
+        expect(loads()).toEqual(['/lobby'])
     })
 
     test.each([
@@ -71,7 +92,7 @@ describe('auth/exchange', () => {
         auth.exchangeCodeForSession.mockResolvedValue({ error: null })
         render(<ExchangePage />)
         await flush()
-        expect(replace.mock.calls).toEqual([['/lobby']])
+        expect(loads()).toEqual(['/lobby'])
     })
 
     test('implicit hash tokens: an off-site `next` is not followed either [S6]', async () => {
@@ -80,7 +101,7 @@ describe('auth/exchange', () => {
         auth.setSession.mockResolvedValue({ error: null })
         render(<ExchangePage />)
         await flush()
-        expect(replace.mock.calls).toEqual([['/lobby']])
+        expect(loads()).toEqual(['/lobby'])
     })
 
     test('implicit hash tokens: a same-origin `next` is followed', async () => {
@@ -89,7 +110,7 @@ describe('auth/exchange', () => {
         auth.setSession.mockResolvedValue({ error: null })
         render(<ExchangePage />)
         await flush()
-        expect(replace.mock.calls).toEqual([['/join/tok']])
+        expect(loads()).toEqual(['/join/tok'])
     })
 
     test('PKCE failure: shows the error, then replaces to /login?error=oauth_failed after 2 s', async () => {
@@ -133,7 +154,7 @@ describe('auth/exchange', () => {
         render(<ExchangePage />)
         await flush()
         expect(auth.setSession).toHaveBeenCalledWith({ access_token: 'at_FAKE', refresh_token: 'rt_FAKE' })
-        expect(replace.mock.calls).toEqual([['/lobby']])
+        expect(loads()).toEqual(['/lobby'])
     })
 
     test('implicit hash failure shows the error', async () => {
@@ -186,7 +207,7 @@ describe('login', () => {
         await flush()
         expect(fetchMock.mock.calls).toEqual([loginCall('Magnus_C', 'pw')])
         expect(auth.signInWithPassword).not.toHaveBeenCalled()
-        expect(push.mock.calls).toEqual([['/lobby']])
+        expect(loads()).toEqual(['/lobby'])
     })
 
     test('bad credentials show the server\'s message, which clears when the user types again', async () => {
@@ -200,7 +221,7 @@ describe('login', () => {
         expect(screen.getByText('Invalid email, username or password')).toBeInTheDocument()
         fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw2' } })
         expect(screen.queryByText('Invalid email, username or password')).not.toBeInTheDocument()
-        expect(push).not.toHaveBeenCalled()
+        expect(loads()).toEqual([])
     })
 
     test('[F-101] 429 says to wait; any other failure is the generic sign-in message', async () => {
@@ -225,15 +246,28 @@ describe('login', () => {
         expect(screen.getByText('Something went wrong. Please try again.')).toBeInTheDocument()
     })
 
-    test('success pushes to ?redirect (or /lobby) and refreshes', async () => {
+    test.each([['/login?redirect=%2Flobby'], ['/login'], ['/signup'], ['/auth/exchange?next=/login'], ['/reset-password']])(
+        'success with redirect=%s never lands back on an auth page: no loop (ADR 0005)',
+        async (redirect) => {
+            searchParams = new URLSearchParams({ redirect })
+            answer(200, { ok: true })
+            render(<LoginPage />)
+            fill('a@b.c', 'pw')
+            fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+            await flush()
+            expect(loads()).toEqual(['/lobby'])
+        },
+    )
+
+    test('success fully loads ?redirect (or /lobby) so the proxy sees the new cookies (ADR 0005)', async () => {
         searchParams = new URLSearchParams('redirect=/join/tok')
         answer(200, { ok: true })
         render(<LoginPage />)
         fill('a@b.c', 'pw')
         fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
         await flush()
-        expect(push.mock.calls).toEqual([['/join/tok']])
-        expect(refresh).toHaveBeenCalledTimes(1)
+        expect(loads()).toEqual(['/join/tok'])
+        expect(push).not.toHaveBeenCalled() // a client navigation could replay the cached redirect to /login
     })
 
     test.each([
@@ -249,7 +283,7 @@ describe('login', () => {
         fill('a@b.c', 'pw')
         fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
         await flush()
-        expect(push.mock.calls).toEqual([['/lobby']])
+        expect(loads()).toEqual(['/lobby'])
     })
 
     test('success without redirect goes to /lobby', async () => {
@@ -258,7 +292,7 @@ describe('login', () => {
         fill('a@b.c', 'pw')
         fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
         await flush()
-        expect(push.mock.calls).toEqual([['/lobby']])
+        expect(loads()).toEqual(['/lobby'])
     })
 
     test('Google sign-in uses the /auth/callback redirect, always asks Google for the account chooser, and reports failure', async () => {
