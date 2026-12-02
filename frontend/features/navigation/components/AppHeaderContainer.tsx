@@ -7,7 +7,7 @@ import { useProfile } from '@/components/ProfileProvider';
 import { usePresence } from '@/components/PresenceProvider';
 import { loadBrowserClient } from '@/lib/supabase/lazyClient';
 import { useNotifications, type NotificationError } from '../hooks/useNotifications';
-import { HEADER_ROUTES, hidesAppHeader, navStateFor } from '../navLinks';
+import { HEADER_ROUTES, hidesAppHeader, logoHref, navStateFor } from '../navLinks';
 import { toHeaderNotification } from '../notificationView';
 import type { NavProfile } from '../types';
 import type { Viewer } from '@/types/viewer';
@@ -53,9 +53,9 @@ const userView = (profile: NavProfile) => {
  * ChallengeListener's. Not shown on the live game screen (Game.dc.html has no header), nor on
  * the landing page, which renders a SeededAppHeader itself.
  */
-export default function AppHeaderContainer() {
+export default function AppHeaderContainer({ signedIn = false }: { signedIn?: boolean }) {
     const pathname = usePathname();
-    return hidesAppHeader(pathname) ? null : <ConnectedAppHeader pathname={pathname} />;
+    return hidesAppHeader(pathname) ? null : <ConnectedAppHeader pathname={pathname} signedIn={signedIn} />;
 }
 
 /**
@@ -65,7 +65,7 @@ export default function AppHeaderContainer() {
  */
 export function SeededAppHeader({ viewer }: { viewer: Viewer }) {
     const pathname = usePathname();
-    return <ConnectedAppHeader pathname={pathname} seed={viewer} />;
+    return <ConnectedAppHeader pathname={pathname} seed={viewer} signedIn={viewer.status === 'signed-in'} />;
 }
 
 /** The profile to show: the provider's once it has loaded, else the server's view of the viewer. */
@@ -75,7 +75,14 @@ function useHeaderProfile(seed: Viewer | undefined): { profile: NavProfile | nul
     return { profile: seed.status === 'signed-in' ? seed.profile : null, loading: false };
 }
 
-function ConnectedAppHeader({ pathname, seed }: { pathname: string; seed?: Viewer }) {
+interface ConnectedProps {
+    pathname: string;
+    seed?: Viewer;
+    /** The server's session check for this request (ADR 0022): picks where the logo links. */
+    signedIn: boolean;
+}
+
+function ConnectedAppHeader({ pathname, seed, signedIn }: ConnectedProps) {
     const { profile, loading } = useHeaderProfile(seed);
     const { onlineCount } = usePresence();
     const notifications = useHeaderNotifications(profile?.id);
@@ -91,5 +98,6 @@ function ConnectedAppHeader({ pathname, seed }: { pathname: string; seed?: Viewe
     else if (profile)
         session = { status: 'signed-in', user: userView(profile), notifications, onSignOut: () => void signOut() };
 
-    return <AppHeader nav={navStateFor(pathname)} routes={HEADER_ROUTES} session={session} onlineCount={onlineCount} />;
+    const routes = { ...HEADER_ROUTES, home: logoHref(signedIn, loading, profile !== null) };
+    return <AppHeader nav={navStateFor(pathname)} routes={routes} session={session} onlineCount={onlineCount} />;
 }
