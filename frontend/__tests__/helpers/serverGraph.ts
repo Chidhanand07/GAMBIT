@@ -15,8 +15,8 @@ const IMPORT =
 
 /** True when the file starts (after comments and blank lines) with the 'use client' directive. */
 export function isClientModule(source: string): boolean {
-    const code = source.replace(/^(?:\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/))*\s*/, '');
-    return /^['"]use client['"]/.test(code);
+    // Same pattern as eslint-rules/no-client-module-import.cjs: a // comment ends at its newline.
+    return /^(?:\s*(?:\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/))*\s*['"]use client['"]/.test(source);
 }
 
 /** `spec` imported from `from`, as an absolute file path, or null for packages. */
@@ -88,12 +88,24 @@ function stripComments(source: string): string {
     return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 }
 
-/** The client module's exports that `code` (a server module) calls instead of rendering. */
-function clientCalls(code: string, rel: string, edge: ImportEdge): BoundaryViolation[] {
+const IMPORT_STATEMENT = /(?:^|\n)\s*(?:import|export)\s[^;]*?from\s*['"][^'"]+['"];?/g;
+const escape = (name: string) => name.replace(/[$]/g, '\\$&');
+
+/**
+ * The client module's exports that `code` (a server module) uses as values. On the server a
+ * client export is a reference: it may only be rendered (`<Name …>`). Calling it, reading it
+ * (`PIECE_SETS.includes`) or passing it on as data gets the placeholder, not the value (ADR 0001).
+ */
+function clientValueUses(code: string, rel: string, edge: ImportEdge): BoundaryViolation[] {
     const client = path.relative(FRONTEND_ROOT, edge.file);
+    const body = code.replace(IMPORT_STATEMENT, '\n');
     return edge.names
-        .filter((name) => new RegExp(`(?<![<\\w.])${name}\\s*\\(`).test(code))
-        .map((call) => ({ file: rel, call, reason: `calls an export of client module ${client}` }));
+        .filter((name) => {
+            const uses = body.match(new RegExp(`(?<![\\w.$])${escape(name)}(?![\\w$])`, 'g'))?.length ?? 0;
+            const renders = body.match(new RegExp(`</?${escape(name)}(?![\\w$])`, 'g'))?.length ?? 0;
+            return uses > renders;
+        })
+        .map((call) => ({ file: rel, call, reason: `uses an export of client module ${client} as a value` }));
 }
 
 /** Every module rendered on the server from `entries`, and what each one calls across the boundary. */
@@ -116,7 +128,7 @@ export function serverGraph(entries: string[]): { serverModules: string[]; viola
                 queue.push(edge.file);
                 continue;
             }
-            violations.push(...clientCalls(code, rel, edge));
+            violations.push(...clientValueUses(code, rel, edge));
         }
     }
     return { serverModules: [...seen].map((f) => path.relative(FRONTEND_ROOT, f)).sort(), violations };
