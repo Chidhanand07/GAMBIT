@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import type { PieceColor, PieceType } from './boardModel';
-import type { PieceSet } from './pieceSets';
+import type { PieceSet } from './pieceSetData';
 
 // Server-safe piece artwork: no hooks, no context, so a Server Component (the landing's hero
 // board, F-170) can draw a piece without crossing the client boundary. `Piece` (Piece.tsx) is the
