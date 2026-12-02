@@ -6,5 +6,5 @@ export const SITE_TAGLINE = 'Chess, perfected.';
 export const LANDING_TITLE = `${SITE_NAME} · ${SITE_TAGLINE}`;
 export const LANDING_DESCRIPTION =
     'Free online chess with real-time matchmaking, Glicko-2 ratings per time control, Stockfish analysis and an accuracy score after every game.';
-/** Alt text of the share image (app/opengraph-image.tsx, app/twitter-image.tsx). */
+/** Alt text of the share image (app/opengraph-image.alt.txt, app/twitter-image.alt.txt; written by scripts/generate-brand-assets.js). */
 export const SHARE_IMAGE_ALT = `${SITE_NAME}: ${SITE_TAGLINE} Free online chess.`;
