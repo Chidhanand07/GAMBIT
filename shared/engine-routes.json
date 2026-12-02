@@ -1,0 +1,4 @@
+{
+  "computerMove": { "method": "POST", "path": "/computer-move" },
+  "health": { "method": "GET", "path": "/health" }
+}

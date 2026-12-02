@@ -12,7 +12,10 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { baselineBlock } = require('../scripts/lint-baseline/eslint-baseline.js');
+const noClientModuleImport = require('./eslint-rules/no-client-module-import.cjs');
 const here = path.dirname(fileURLToPath(import.meta.url));
+/** Local rules (eslint-rules/). */
+const gambitPlugin = { rules: { 'no-client-module-import': noClientModuleImport } };
 
 const sizeRules = {
     'max-lines': ['error', { max: 300, skipBlankLines: true, skipComments: true }], // SIZE-01
@@ -73,6 +76,29 @@ export default [
         },
     },
     ...baselineBlock(here, strict),
+    {
+        // Local ESLint rules: CommonJS, run by Node (ESLint and Jest load them).
+        name: 'gambit/eslint-rules',
+        files: ['eslint-rules/**/*.cjs'],
+        languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
+        rules: { '@typescript-eslint/no-require-imports': 'off' },
+    },
+    // ── the client/server module boundary (ADR 0001, NX-03) ─────────────────────────────────
+    // After the baseline on purpose: it may never downgrade these.
+    {
+        name: 'gambit/client-boundary-server-only',
+        files: serverOnlyFiles,
+        plugins: { gambit: gambitPlugin },
+        rules: { 'gambit/no-client-module-import': ['error', { root: here }] },
+    },
+    {
+        // Pages, layouts and metadata files: Server Components unless they say 'use client'
+        // (the rule skips client files itself). They may render client components, nothing else.
+        name: 'gambit/client-boundary-server-components',
+        files: ['app/**/*.tsx'],
+        plugins: { gambit: gambitPlugin },
+        rules: { 'gambit/no-client-module-import': ['error', { root: here, renderOnly: true }] },
+    },
     // ── console (S14, SEC-01) ────────────────────────────────────────────────────────────────
     // These blocks come after the legacy baseline on purpose: the baseline may never downgrade them.
     {

@@ -117,6 +117,9 @@ export function createAccountSettingsStore({
             if (!signedIn) return { play: local.load(), account: { ...DEFAULT_ACCOUNT_PREFERENCES } };
             if (!res.ok) throw new Error(`settings request failed: ${res.status}`);
             const body = (await res.json()) as PreferencesPayload;
+            // Defaults standing in for an unreadable row: not the user's choices, so the load fails
+            // and the provider keeps privacy features off (no upload of the browser copy either).
+            if (body.unavailable) throw new Error('settings unavailable on the server');
             return body.stored ? fromPayload(body) : migrateLocal(api, local);
         },
         async save(next) {

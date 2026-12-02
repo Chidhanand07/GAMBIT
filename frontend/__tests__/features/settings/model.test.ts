@@ -1,6 +1,7 @@
 import { boardPrefsOf, DEFAULT_SETTINGS, parseSettings } from '@/features/settings/model';
 import { createLocalSettingsStore, SETTINGS_STORAGE_KEY } from '@/features/settings/store';
 import { preferredBoardProps } from '@/features/settings/boardProps';
+import { DEFAULT_PIECE_SET, PIECE_SETS } from '@/components/chess/pieceSetData';
 
 describe('parseSettings', () => {
     test('anything that is not an object reads as the defaults', () => {
@@ -26,6 +27,20 @@ describe('parseSettings', () => {
         expect(DEFAULT_SETTINGS.showCoordinates).toBe(false);
         expect(parseSettings({}).showCoordinates).toBe(false);
         expect(parseSettings({ showCoordinates: true }).showCoordinates).toBe(true);
+    });
+});
+
+describe('parseSettings: pieceSet (the /api/settings crash, ADR 0001)', () => {
+    test.each(PIECE_SETS.map((set) => [set]))('%s is kept', (set) => {
+        expect(parseSettings({ pieceSet: set }).pieceSet).toBe(set);
+    });
+
+    test("parseSettings({ pieceSet: 'classic' }).pieceSet === 'classic'", () => {
+        expect(parseSettings({ pieceSet: 'classic' }).pieceSet).toBe('classic');
+    });
+
+    test.each([['neon'], [7], [null], [undefined], [['classic']]])('%p falls back to the default set', (value) => {
+        expect(parseSettings({ pieceSet: value }).pieceSet).toBe(DEFAULT_PIECE_SET);
     });
 });
 

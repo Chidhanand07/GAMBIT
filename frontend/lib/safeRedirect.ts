@@ -60,3 +60,22 @@ export function safeRedirectPath(
     const resolved = resolveOnSameOrigin(candidate);
     return resolved !== null && isSingleSlashPath(resolved) ? resolved : fallback;
 }
+
+/**
+ * Pages that start, finish or recover a sign-in. Sending a user who has just signed in back to one
+ * of them restarts the flow, and with the proxy's `?redirect=` that is a loop (ADR 0005).
+ */
+const AUTH_PAGE_PREFIXES = ['/login', '/signup', '/auth/', '/reset-password'];
+
+function isAuthPage(path: string): boolean {
+    const pathname = path.split(/[?#]/, 1)[0];
+    return AUTH_PAGE_PREFIXES.some((prefix) =>
+        prefix.endsWith('/') ? pathname.startsWith(prefix) : pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
+}
+
+/** Where to go after a successful sign-in: `safeRedirectPath`, and never back to an auth page. */
+export function postSignInPath(candidate: string | null | undefined): string {
+    const path = safeRedirectPath(candidate);
+    return isAuthPage(path) ? DEFAULT_REDIRECT_PATH : path;
+}

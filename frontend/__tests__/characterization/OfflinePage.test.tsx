@@ -34,6 +34,8 @@ const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
 
 let fetchMock: jest.Mock
+/** GET /api/maverick-move warm-ups (ADR 0009), kept apart so fetchMock sees only move requests. */
+let warmUps: jest.Mock
 let replies: string[]
 
 beforeEach(() => {
@@ -41,7 +43,9 @@ beforeEach(() => {
     jest.clearAllMocks()
     replies = ['e7e5', 'b8c6', 'g8f6']
     fetchMock = jest.fn(async () => jsonResponse({ uci: replies.shift() }))
-    ;(global as any).fetch = fetchMock
+    warmUps = jest.fn(async () => jsonResponse({ ready: true }))
+    ;(global as any).fetch = (url: string, init?: RequestInit) =>
+        init?.method === 'GET' ? warmUps(url, init) : fetchMock(url, init)
 })
 afterEach(() => {
     jest.useRealTimers()
@@ -102,6 +106,12 @@ describe('setup screen', () => {
         expect(screen.getByRole('button', { name: /Random/ })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /Black/ })).toBeInTheDocument()
         expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    test('opening the page wakes the engine once (GET, no position sent) [ADR 0009]', async () => {
+        render(<ComputerPage />)
+        await flush(0)
+        expect(warmUps.mock.calls).toEqual([['/api/maverick-move', { method: 'GET' }]])
     })
 })
 
@@ -384,4 +394,65 @@ describe('accessibility [A4]', () => {
         click(screen.getByRole('button', { name: 'Start Game' }))
         await expectAccessible(container)
     }, AXE_TIMEOUT_MS)
+})
+
+describe('a missing or sleeping engine [ADR 0009]', () => {
+    const errorReply = (status: number, body: object) => async () => ({ ok: false, status, json: async () => body })
+
+    test('the production failure ("Not Found" from a wrong engine URL) reads as a plain sentence with Retry', async () => {
+        fetchMock.mockImplementationOnce(errorReply(502, { error: 'Engine not found', code: 'engine_not_found' }))
+        const { container } = start()
+        click(square(container, 'e2')); click(square(container, 'e4'))
+        await flush(250)
+        expect(screen.getByRole('alert')).toHaveTextContent('MAVERICK is offline right now.')
+        expect(screen.queryByText(/Not Found/)).toBeNull()
+        expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    })
+
+    test('a slow answer says the engine is waking up, then plays the move', async () => {
+        let answer: (value: unknown) => void = () => {}
+        fetchMock.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+        const { container } = start()
+        click(square(container, 'e2')); click(square(container, 'e4'))
+        await flush(250)
+        expect(screen.getByText(THINKING)).toBeInTheDocument()
+        await flush(3000)
+        expect(screen.getByText('Waking up the engine…')).toBeInTheDocument()
+        await act(async () => { answer(jsonResponse({ uci: 'e7e5' })) })
+        await flush(0)
+        expect(screen.getByText('Your move')).toBeInTheDocument()
+        expect(screen.queryByText('Waking up the engine…')).toBeNull()
+    })
+
+    test('a booting engine (504 engine_waking) is retried with backoff, no error shown, then the move is played', async () => {
+        fetchMock
+            .mockImplementationOnce(errorReply(504, { error: 'Engine waking up', code: 'engine_waking' }))
+            .mockImplementationOnce(errorReply(502, { error: 'Engine unreachable', code: 'engine_unreachable' }))
+        const { container } = start()
+        click(square(container, 'e2')); click(square(container, 'e4'))
+        await flush(250)
+        expect(screen.getByText('Waking up the engine…')).toBeInTheDocument()
+        await flush(2000)
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+        await flush(4000)
+        expect(fetchMock).toHaveBeenCalledTimes(3)
+        expect(screen.queryByRole('alert')).toBeNull()
+        expect(within(moveLog()).getByText('e5')).toBeInTheDocument()
+    })
+
+    test('still not awake after about a minute: a clear message with Retry, and retrying asks again', async () => {
+        fetchMock.mockImplementation(errorReply(504, { error: 'Engine waking up', code: 'engine_waking' }))
+        const { container } = start()
+        click(square(container, 'e2')); click(square(container, 'e4'))
+        await flush(250)
+        for (let i = 0; i < 10; i++) await flush(8000)
+        const calls = fetchMock.mock.calls.length
+        expect(calls).toBeGreaterThan(3)
+        expect(calls).toBeLessThan(12)
+        expect(screen.getByRole('alert')).toHaveTextContent('The engine took too long to wake up. Press Retry to try again.')
+        fetchMock.mockImplementation(async () => jsonResponse({ uci: 'e7e5' }))
+        click(screen.getByRole('button', { name: 'Retry' }))
+        await flush(400)
+        expect(within(moveLog()).getByText('e5')).toBeInTheDocument()
+    })
 })

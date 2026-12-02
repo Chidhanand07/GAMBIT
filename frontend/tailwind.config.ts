@@ -13,6 +13,8 @@ const config: Config = {
         './components/**/*.{js,ts,jsx,tsx,mdx}',
         './features/**/*.{js,ts,jsx,tsx,mdx}',
         './app/**/*.{js,ts,jsx,tsx,mdx}',
+        // DOM controllers create class names in code (lib/design/hoverTrail.ts: .tc, .gtrace); ADR 0007.
+        './lib/**/*.{js,ts,jsx,tsx}',
     ],
     theme: {
         extend: {

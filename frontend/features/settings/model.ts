@@ -1,7 +1,7 @@
 // The user's play preferences (design/Settings.dc.html "Board & pieces" and "Gameplay"): the
 // shape, defaults and a defensive parse of whatever a SettingsStore hands back.
 import type { BoardTheme } from '@/components/chess/boardStyles';
-import { DEFAULT_PIECE_SET, PIECE_SETS, type PieceSet } from '@/components/chess/pieceSets';
+import { DEFAULT_PIECE_SET, PIECE_SETS, type PieceSet } from '@/components/chess/pieceSetData';
 import type { SpeedBucket } from '@/types/timeControl';
 
 export type PieceAnimation = 'off' | 'fast' | 'smooth';
