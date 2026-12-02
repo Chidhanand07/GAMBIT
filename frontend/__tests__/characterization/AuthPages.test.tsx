@@ -261,14 +261,18 @@ describe('login', () => {
         expect(push.mock.calls).toEqual([['/lobby']])
     })
 
-    test('Google sign-in uses the /auth/callback redirect and reports failure', async () => {
+    test('Google sign-in uses the /auth/callback redirect, always asks Google for the account chooser, and reports failure', async () => {
         auth.signInWithOAuth.mockResolvedValue({ error: { message: 'no' } })
         render(<LoginPage />)
         fireEvent.click(screen.getByRole('button', { name: /Continue with Google/ }))
         await flush()
         expect(auth.signInWithOAuth).toHaveBeenCalledWith({
             provider: 'google',
-            options: { redirectTo: `${window.location.origin}/auth/callback` },
+            options: {
+                redirectTo: `${window.location.origin}/auth/callback`,
+                // F-174: Google shows the account chooser every time.
+                queryParams: { prompt: 'select_account' },
+            },
         })
         expect(screen.getByText('Google sign-in failed. Please try again.')).toBeInTheDocument()
     })
@@ -434,13 +438,17 @@ describe('signup', () => {
         expect(console.warn).not.toHaveBeenCalled()
     })
 
-    test('Google button calls OAuth with the callback redirect', async () => {
+    test('Google button calls OAuth with the callback redirect and the account chooser', async () => {
         auth.signInWithOAuth.mockResolvedValue({ error: null })
         await renderSignup()
         fireEvent.click(screen.getByRole('button', { name: /Continue with Google/ }))
         await waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledWith({
             provider: 'google',
-            options: { redirectTo: `${window.location.origin}/auth/callback` },
+            options: {
+                redirectTo: `${window.location.origin}/auth/callback`,
+                // F-174: Google shows the account chooser every time.
+                queryParams: { prompt: 'select_account' },
+            },
         }))
         expect(screen.getByText('Sign in').closest('a')).toHaveAttribute('href', '/login')
     })

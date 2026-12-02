@@ -11,6 +11,7 @@ import { HEADER_ROUTES, hidesAppHeader, navStateFor } from '../navLinks';
 import { toHeaderNotification } from '../notificationView';
 import type { NavProfile } from '../types';
 import type { Viewer } from '@/types/viewer';
+import { signOutCompletely } from '@/features/auth/signOut';
 
 const DEFAULT_RAPID_RATING = 1200;
 
@@ -79,7 +80,7 @@ function ConnectedAppHeader({ pathname, seed }: { pathname: string; seed?: Viewe
     const notifications = useHeaderNotifications(profile?.id);
 
     const signOut = async () => {
-        await (await loadBrowserClient()).auth.signOut();
+        await signOutCompletely((await loadBrowserClient()).auth);
         router.push('/');
         router.refresh();
     };

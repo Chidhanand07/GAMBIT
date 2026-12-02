@@ -323,6 +323,17 @@ describe('account menu and sign out', () => {
         expect(screen.queryByText('1502 rapid')).toBeNull()
     })
 
+    test('sign-out while Supabase is unreachable still clears the local session (F-174)', async () => {
+        signOut.mockResolvedValueOnce({ error: { message: 'Failed to fetch' } } as never)
+        render(<AppHeader />)
+        click(accountButton())
+        const menu = screen.getByRole('menu')
+        await act(async () => { click(within(menu).getByRole('menuitem', { name: 'Sign Out' })) })
+        expect(signOut).toHaveBeenNthCalledWith(1)
+        expect(signOut).toHaveBeenNthCalledWith(2, { scope: 'local' })
+        expect(push).toHaveBeenCalledWith('/')
+    })
+
     test('clicking a menu link closes it; mousedown outside closes it', () => {
         render(<AppHeader />)
         click(accountButton())
