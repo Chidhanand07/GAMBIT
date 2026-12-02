@@ -86,7 +86,7 @@ function engineUrl() {
  *   legacy `SUPABASE_SERVICE_KEY`, then `SUPABASE_SERVICE_ROLE_KEY`.
  * @property {() => string} supabaseServiceKeySource name of the variable the key came from.
  * @property {() => string | undefined} errorWebhookUrl `ERROR_WEBHOOK_URL` (https) for error reports, if set
- * @property {() => string | undefined} release `RAILWAY_GIT_COMMIT_SHA`, the deployed commit
+ * @property {() => string | undefined} release `GIT_COMMIT_SHA` (legacy: `RAILWAY_GIT_COMMIT_SHA`), the deployed commit
  */
 
 /**
@@ -162,8 +162,8 @@ function errorWebhookUrl() {
 /** @type {Readonly<Env>} */
 const env = Object.freeze({
     errorWebhookUrl,
-    // The deployed commit (set by Railway), for error reports.
-    release: () => process.env.RAILWAY_GIT_COMMIT_SHA || undefined,
+    // The deployed commit, for error reports. RAILWAY_GIT_COMMIT_SHA is the pre-Northflank name.
+    release: () => process.env.GIT_COMMIT_SHA || process.env.RAILWAY_GIT_COMMIT_SHA || undefined,
     engineUrl,
     engineSharedSecret,
     corsOrigins,

@@ -2,10 +2,10 @@
 
 ## Architecture
 - **Web app** → Vercel (Next.js 16, React 19), project root `frontend/`
-- **Game server** → Railway (Node 26, Express 5, Socket.IO), built from `server/Dockerfile`
+- **Game server** → Northflank (Node 26, Express 5, Socket.IO), built from `server/Dockerfile`
 - **Engine** → Render (Python 3.11, FastAPI, Stockfish), built from `chess-engine/Dockerfile`
 - **Database and Auth** → Supabase (Postgres, Auth, Realtime presence, Storage for avatars)
-- **Redis** → a Railway Redis add-on or Upstash (game server); Upstash REST (web app rate limits)
+- **Redis** → a Northflank Redis addon or Upstash (game server); Upstash REST (web app rate limits)
 
 How the pieces talk to each other: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 Local development: [`setup.md`](setup.md).
@@ -17,7 +17,7 @@ Local development: [`setup.md`](setup.md).
 1. Supabase: create the project and apply **every** migration in `supabase/migrations/` (section 1).
 2. Redis (section 2).
 3. Engine on Render (section 3). Note its URL.
-4. Game server on Railway (section 4), pointing at the engine. Note its URL.
+4. Game server on Northflank (section 4), pointing at the engine. Note its URL.
 5. Web app on Vercel (section 5), pointing at the game server and the engine.
 6. Put the Vercel URL into the game server's `CORS_ORIGINS` and into Supabase Auth's URL
    configuration, then run the checklist in section 6.
@@ -164,9 +164,9 @@ users upload. Without it the avatar upload fails; nothing else is affected.
 
 ### 1e. Get Your Keys
 From **Settings → API Keys**:
-- `Project URL` → `NEXT_PUBLIC_SUPABASE_URL` (Vercel) and `SUPABASE_URL` (Railway, Render)
+- `Project URL` → `NEXT_PUBLIC_SUPABASE_URL` (Vercel) and `SUPABASE_URL` (Northflank, Render)
 - **Publishable key** (`sb_publishable_…`) → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Vercel)
-- **Secret key** (`sb_secret_…`) → `SUPABASE_SECRET_KEY` on Vercel, Railway and Render (**never expose it client-side, never prefix it with `NEXT_PUBLIC_`**; the web app throws an error instead of using an `sb_secret_` key found in a public variable)
+- **Secret key** (`sb_secret_…`) → `SUPABASE_SECRET_KEY` on Vercel, Northflank and Render (**never expose it client-side, never prefix it with `NEXT_PUBLIC_`**; the web app throws an error instead of using an `sb_secret_` key found in a public variable)
 
 The legacy `anon` / `service_role` keys are deprecated at the end of 2026. The old variable names are
 still read as fallbacks, so an existing deployment keeps working until you switch; when both a new and
@@ -184,9 +184,9 @@ locks, rate limits, the result outbox and the Socket.IO adapter stream in Redis.
 (`EVAL`), Streams (`XADD` / `XREAD BLOCK`) and `SET … PX NX`. Redis 7 is recommended; CI uses
 `redis:7-alpine`.
 
-- **Railway Redis add-on** (recommended, especially with more than one replica): use its connection
-  URL (`redis://…`) as `REDIS_URL`.
-- **Upstash**: create a Redis database in the region closest to Railway, enable TLS and use the
+- **Northflank Redis addon** (recommended, especially with more than one replica): link its
+  `REDIS_MASTER_URL` to the service as `REDIS_URL` ([`docs/deploy/northflank.md`](docs/deploy/northflank.md) §4).
+- **Upstash**: create a Redis database in the region closest to the game server, enable TLS and use the
   `rediss://default:PASSWORD@HOST:PORT` URL as `REDIS_URL`. Every blocking `XREAD` of the Socket.IO
   adapter is a billed command on Upstash.
 
@@ -198,7 +198,7 @@ console open the database → **REST API** and copy:
 - **UPSTASH_REDIS_REST_TOKEN** (the read-write token, not the read-only one)
 
 Set both on **Vercel only** (Production and Preview), never with `NEXT_PUBLIC_`. They are not
-needed on Railway or Render. The same database the game server uses is fine (keys are prefixed
+needed on Northflank or Render. The same database the game server uses is fine (keys are prefixed
 `gambit:rl:`). If either is missing, the rate limits on login, signup, friend requests and
 `/api/maverick-move` are OFF: the app logs `[rate-limit] … not configured` once per instance and
 lets requests through. The game server's own limits (moves, chat, queue joins, challenges,
@@ -248,7 +248,7 @@ the model download pair; values marked `sync: false` there are entered in the da
 
 | Variable | Required | Default | What it does | Secret |
 |---|---|---|---|---|
-| `ENGINE_SHARED_SECRET` | **yes** | empty | Callers must send it as `X-Engine-Key`. While it is empty every endpoint except `GET /health` answers 503; a wrong key gets 401. Same value on Railway and Vercel (`openssl rand -hex 32`). | yes |
+| `ENGINE_SHARED_SECRET` | **yes** | empty | Callers must send it as `X-Engine-Key`. While it is empty every endpoint except `GET /health` answers 503; a wrong key gets 401. Same value on Northflank and Vercel (`openssl rand -hex 32`). | yes |
 | `SUPABASE_URL` | yes, for reviews | empty | Project URL. Used to check that a game exists and is completed, and to write its review. | no |
 | `SUPABASE_SECRET_KEY` | yes, for reviews | empty | Secret key (`sb_secret_…`). Fallback: `SUPABASE_SERVICE_KEY`. Without URL and key, `POST /analyse-game` answers 503 "Game lookup unavailable" and no review is stored. | yes |
 | `STOCKFISH_POOL_SIZE` | no | `1` (`render.yaml` sets `1`) | Number of Stockfish instances. Each is a separate process with its own NNUE network and hash table, so this is the biggest memory dial: keep `1` on the 512 MB free plan (ADR 0016; see 3f). | no |
@@ -271,7 +271,7 @@ Scores at the engine's HTTP boundary are always from **White's** point of view
 
 ### 3d. Get the URL
 After deploy, copy the URL e.g. `https://gambit-engine.onrender.com`. It is `GAMBIT_ENGINE_URL` on
-Railway and on Vercel.
+Northflank and on Vercel (no trailing slash).
 
 Set it **without a trailing slash** and in **both** the Production and Preview environments on
 Vercel (Project → Settings → Environment Variables), together with `ENGINE_SHARED_SECRET`. A preview
@@ -349,17 +349,17 @@ working with Stockfish's move instead of the style move. The reason is in the se
 
 ---
 
-## 4. Node Server → Railway
+## 4. Node Server → Northflank
 
-### 4a. Create Project
-1. [railway.app](https://railway.app) → New Project → Deploy from GitHub repo
-2. **Root Directory**: `server`
-3. Railway builds `server/Dockerfile` (set in `server/railway.toml`): `node:26-alpine`,
-   `NODE_ENV=production`, `npm ci --omit=dev`, runs as the unprivileged `node` user, `node server.js`.
-   The Node version comes from that file, not from a Railway setting.
+### 4a. Create the service
+Every setting (build, port 3001, health checks, Redis addon, secret group) is in
+[`docs/deploy/northflank.md`](docs/deploy/northflank.md). In short: a Deployment service built from
+`server/Dockerfile` with build context `/server` (`node:26-alpine`, `NODE_ENV=production`,
+`npm ci --omit=dev`, runs as the unprivileged `node` user, `node server.js`). The Node version comes
+from that file, not from a platform setting.
 
-### 4b. Environment variables (Railway)
-Go to your service → **Variables**. Every variable is read in `server/src/config/env.js`, at the
+### 4b. Environment variables (game server)
+Set them on the Northflank service, secrets through a secret group. Every variable is read in `server/src/config/env.js`, at the
 moment it is used (not once at startup).
 
 | Variable | Required | Default | What it does | Secret |
@@ -375,27 +375,27 @@ moment it is used (not once at startup).
 | `SOCKET_ADAPTER` | no | `redis` | `redis`: Socket.IO rooms and broadcasts span every replica through Redis Streams. `none`: in-process only, for a single local instance. | no |
 | `LOG_LEVEL` | no | `info` | pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`. | no |
 | `ERROR_WEBHOOK_URL` | no | unset | `https://` webhook that gets one JSON POST per fatal error, HTTP 500, socket `internal_error`, failed token verification, rating-function error and stuck game result (`text`/`content` summary for Slack/Discord, plus `error`, `context`, `release`). At most 20 a minute; credential-like context keys are redacted. A non-https URL (other than localhost) is ignored with a warning. Unset: errors are only logged. | yes |
-| `PORT` | set by Railway | `3001` | Do not set it yourself. | no |
+| `PORT` | no | `3001` | Leave unset, or set it to the Northflank service port (3001). | no |
 | `NODE_ENV` | set by the Dockerfile | `production` | Turns on the production checks above. Do not override. | no |
-| `RAILWAY_GIT_COMMIT_SHA` | set by Railway | unset | The `release` field of error reports. | no |
+| `GIT_COMMIT_SHA` | no | unset | The `release` field of error reports. Legacy name: `RAILWAY_GIT_COMMIT_SHA` (still read; rename it). | no |
 
 A missing `CORS_ORIGINS` in production, or an unsafe `CORS_PREVIEW_ORIGIN_REGEX`, does not stop the
 process from starting: the origin check runs per request and throws, so every HTTP request
-(including `/readyz`) and every socket handshake fails, and Railway keeps the previous deploy
-live (4e). Fix the variable and redeploy.
+(including `/readyz`) and every socket handshake fails, and the readiness probe keeps the new
+instance out of traffic (4e). Fix the variable and redeploy.
 
 ### 4b-2. Running more than one replica
 The game server keeps no game state in process memory: games, the matchmaking queue, pending
 challenges and rematches live in Redis; moves and endings are compare-and-set writes; the clock
 ticker takes a per-game Redis lock; Socket.IO rooms span replicas via the Redis Streams adapter.
 A test plays a full game with White and Black on two different instances over one Redis
-(`server/__tests__/integration/twoInstances.test.js`). It is therefore safe to raise Railway's
-replica count, **after** all of the following:
+(`server/__tests__/integration/twoInstances.test.js`). It is therefore safe to raise the
+instance count, **after** all of the following:
 
 1. `SOCKET_ADAPTER` is unset or `redis` on every replica.
-2. Redis supports Lua (`EVAL`) and Streams (`XADD`/`XREAD BLOCK`). Railway Redis and Redis ≥ 6.2
+2. Redis supports Lua (`EVAL`) and Streams (`XADD`/`XREAD BLOCK`). The Northflank Redis addon and Redis ≥ 6.2
    do. Upstash supports both, but every blocking `XREAD` counts as a command: with two or more
-   replicas, a Railway Redis add-on (or a fixed-price Upstash plan) is the cheaper choice.
+   replicas, the Northflank Redis addon (or a fixed-price Upstash plan) is the cheaper choice.
 3. Clients connect with the WebSocket transport only (`frontend/lib/socket/connection.ts`; the
    server also accepts only `websocket`), so no sticky sessions are needed. Keep an old web app
    from talking to a multi-replica server: deploy the web app first, then scale.
@@ -425,29 +425,27 @@ Re-driving is safe to repeat: the row is written only while it is still `active`
 function applies a game once (`games.rated_at`).
 
 ### 4c. Get the URL
-After deploy → **Settings → Domains** → generate a Railway domain e.g. `https://gambit-server.up.railway.app`.
+The public URL of the service's port 3001 (or your custom domain), e.g. `https://gambit-server.example.com`.
 This becomes `NEXT_PUBLIC_SOCKET_URL` on Vercel.
 
 ### 4d. Verify
-Hit `https://gambit-server.up.railway.app/readyz`: it should return `200` with
+Hit `https://gambit-server.example.com/readyz`: it should return `200` with
 `{ "ready": true, "checks": { "redis": "ok", "supabase": "ok" } }`. `/livez` (and the older
 `/api/health`) answer `{ "status": "ok" }` while the process is up. Every response carries an
 `X-Request-Id` (a sane incoming one is kept); the server logs it and forwards it to the engine and
 Supabase.
 
 ### 4e. Healthcheck and shutdown
-`server/railway.toml` sets `healthcheckPath = "/readyz"` (NODE-21, ADR F-071). Railway calls it when a new
-deploy starts and only switches traffic once it answers 200: Redis must answer `PING` and Supabase
-a one-row query, each within 2 s. **If Redis or Supabase is down, the new deploy does not go
-live and the previous one keeps serving; this is intended** (a replica that cannot reach Redis
-cannot run games). Railway does not use the healthcheck after the deploy is live, so an outage
-later does not restart running replicas. Railway's config-as-code takes precedence over the
-dashboard's healthcheck setting; the dashboard shows the value from the file after the next deploy.
+Northflank probes (`docs/deploy/northflank.md` §3): **liveness** on `/api/health`, which only says
+the process is up, so a Redis or Supabase outage never restarts healthy instances; **readiness** on
+`/readyz` (NODE-21, ADR F-071), which answers 200 only when Redis answers `PING` and Supabase a
+one-row query, each within 2 s. **While Redis or Supabase is down, an instance gets no traffic;
+this is intended** (a replica that cannot reach Redis cannot run games).
 
 On `SIGTERM` (a redeploy or scale-down) the server answers `/readyz` with 503 `draining`, stops its
 timers, tells clients `server_shutdown` so they reconnect (to another replica if there is one), and
 exits within a 20 s drain window. An uncaught exception or unhandled rejection is logged as `fatal`
-and the process exits so Railway restarts it (`restartPolicyType = "ON_FAILURE"`).
+and the process exits so Northflank restarts the container.
 
 ---
 
@@ -485,7 +483,7 @@ Avatars from `*.supabase.co` and `lh3.googleusercontent.com` are optimized by `n
 Click **Deploy**. First build takes ~2 min.
 
 After deploy, copy your Vercel URL (e.g. `https://gambit.vercel.app`) and:
-- Add it to `CORS_ORIGINS` on Railway (exact origin, no trailing slash)
+- Add it to `CORS_ORIGINS` on Northflank (exact origin, no trailing slash)
 - Update Supabase **Auth → URL Configuration**: Site URL, and `https://<your-app>/auth/callback` in Redirect URLs
 
 ### 5d. Redeploy after updating env vars
@@ -500,7 +498,7 @@ Any time you change env vars in Vercel → **Deployments → Redeploy** the late
 `TEST_ENGINE_URL=https://… TEST_SERVER_URL=https://… scripts/test-deployment.sh`. Then by hand:
 
 ```
-[ ] GET https://gambit-server.up.railway.app/readyz → 200 { "ready": true, … }
+[ ] GET https://gambit-server.example.com/readyz → 200 { "ready": true, … }
 [ ] GET https://gambit-engine.onrender.com/health → { "status": "ok", "engine": "online" }
 [ ] https://gambit.vercel.app/ → intro animation plays
 [ ] Sign up new account → redirected to /lobby, profile created in Supabase
@@ -517,7 +515,7 @@ Any time you change env vars in Vercel → **Deployments → Redeploy** the late
 [ ] /analysis → engine evaluation works
 [ ] /offline → the computer opponent answers moves
 [ ] /leaderboard → shows ranked players
-[ ] Two replicas: open two browsers with two accounts until the Railway logs show them on
+[ ] Two replicas: open two browsers with two accounts until the Northflank logs show them on
     different replicas (pino `socketId`/hostname), then play a game to the end: moves, clocks,
     chat, resign and rematch reach both sides; one rating change; /readyz is 200 on both
 [ ] Two replicas: restart one replica mid-game → its player reconnects to the other and the game
@@ -529,7 +527,7 @@ Any time you change env vars in Vercel → **Deployments → Redeploy** the late
 ## 7. Common Issues
 
 ### Socket connection fails, or requests answer 403 `origin_not_allowed`
-The browser's origin is not in `CORS_ORIGINS` on Railway. It must match exactly (`https://`, host,
+The browser's origin is not in `CORS_ORIGINS` on Northflank. It must match exactly (`https://`, host,
 no trailing slash). Preview deployments need `CORS_PREVIEW_ORIGIN_REGEX`.
 
 ### Every request to the game server fails with a 500 and the deploy never goes live
@@ -545,7 +543,7 @@ Every Stockfish instance is in use and the wait queue is full. Raise `STOCKFISH_
 instance size) or `ENGINE_MAX_QUEUE` on Render.
 
 ### No analysis or game review at all
-`ENGINE_SHARED_SECRET` is missing on Railway or differs from Render's value (the engine answers 401),
+`ENGINE_SHARED_SECRET` is missing on Northflank or differs from Render's value (the engine answers 401),
 or `GAMBIT_ENGINE_URL` points at the wrong host. In production the server logs a `[config]` warning
 for a missing secret or URL.
 
@@ -557,9 +555,9 @@ the style model is unavailable and MAVERICK is playing Stockfish's moves. See se
 Check Supabase Table Editor → `profiles`. If empty after signup, verify `SUPABASE_SECRET_KEY` (or the
 legacy `SUPABASE_SERVICE_ROLE_KEY`) is set correctly in Vercel env vars.
 
-### Redis connection errors in Railway logs
-Make sure `REDIS_URL` uses `rediss://` (TLS) for Upstash. A Railway Redis add-on uses `redis://`
-(no TLS): check which one you're using.
+### Redis connection errors in the game server logs
+Make sure `REDIS_URL` uses `rediss://` (TLS) for Upstash. For the Northflank Redis addon, `REDIS_URL`
+must be the alias of its `REDIS_MASTER_URL` (`rediss://` when the addon has TLS on).
 
 ### Invite link generates but /join/[token] shows "not found"
 Invite tokens live in `public.game_invites` (written by the web app with the secret key, read by the

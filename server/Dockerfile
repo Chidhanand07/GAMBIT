@@ -1,4 +1,4 @@
-# Game server image (Railway builds this file; see railway.toml).
+# Game server image (Northflank builds this file; see docs/deploy/northflank.md).
 # The Node major is pinned here, in .nvmrc and in package.json `engines` (NODE-01).
 FROM node:26-alpine
 
@@ -14,7 +14,7 @@ COPY . .
 # Least privilege: the image's unprivileged user.
 USER node
 
-# Railway injects PORT; 3001 is the local default.
+# The server listens on PORT, 3001 by default; the Northflank service port is 3001.
 EXPOSE 3001
 
 # `node` directly (not `npm start`) so SIGTERM reaches the process.

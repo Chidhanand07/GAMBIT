@@ -5,7 +5,7 @@ Three deployable services plus Supabase:
 | Service | Stack | Deployed to | Owns |
 |---|---|---|---|
 | `frontend/` | Next.js 16 App Router, React 19, TypeScript | Vercel | UI; route handlers for auth, profile, friends, notifications, game history, private-game creation, leaderboard, the computer opponent proxy |
-| `server/` | Node 26, Express 5, Socket.IO, CommonJS | Railway | Live games: socket identity, matchmaking, moves, clocks, results, rating, review trigger, chat, challenges and rematches |
+| `server/` | Node 26, Express 5, Socket.IO, CommonJS | Northflank | Live games: socket identity, matchmaking, moves, clocks, results, rating, review trigger, chat, challenges and rematches |
 | `chess-engine/` | FastAPI, python-chess, Stockfish, PyTorch | Render | Position analysis, full-game review (writes the review columns), the MAVERICK computer opponent |
 | `supabase/` | Postgres + Auth | Supabase | Persistent data, RLS, `public.apply_game_result`; schema changes only via `supabase migration new` (SEC-08) |
 
@@ -19,7 +19,7 @@ Deployment and every environment variable: [`DEPLOY.md`](../DEPLOY.md).
 ```mermaid
 flowchart LR
     B[Browser] -- "HTTPS: pages, /api/*" --> W[Web app<br/>Next.js on Vercel]
-    B -- "WebSocket (Socket.IO)<br/>handshake: Supabase access token" --> S[Game server<br/>Node on Railway]
+    B -- "WebSocket (Socket.IO)<br/>handshake: Supabase access token" --> S[Game server<br/>Node on Northflank]
     B -- "HTTPS: /api/analysis/engine,<br/>username check, invites" --> S
     B -- "Auth, Realtime presence,<br/>Storage (avatars)" --> SB[(Supabase)]
     W -- "user session (RLS) and<br/>secret key" --> SB
@@ -227,7 +227,7 @@ re-queued with the same terms on reconnect (F-077). On a server shutdown the cli
   UUID), echoed in the response and sent to the engine and Supabase; socket handler logs carry
   `socketId` / `userId`.
 - `/livez` (and `/api/health`) for liveness, `/readyz` (Redis and Supabase within 2 s, not draining)
-  for readiness; Railway health-checks `/readyz`.
+  for readiness; Northflank's readiness probe checks `/readyz`.
 - Errors go to an error-reporter port; with `ERROR_WEBHOOK_URL` they are POSTed to a webhook.
 - `SIGTERM` drains within 20 s; fatal errors exit for a restart.
 
