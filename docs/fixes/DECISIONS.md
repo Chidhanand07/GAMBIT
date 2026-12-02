@@ -3912,3 +3912,22 @@ than 2.5 s.** (Landing PR 1.)
 - **Tests.** `viewer.test.ts` (rejecting session check, hanging session check, hanging profile
   read, rethrown dynamic signal) and `serverComponents.test.tsx` (renders `/` with the session
   check rejecting, the Supabase client failing, and the profile query erroring).
+
+## F-174
+
+**Google sign-in always shows the account chooser (`prompt=select_account`); sign-out always clears
+this browser's session.** (PR 2.)
+
+- **Context.** With one Google account signed in, Google skips its chooser, so a user could not pick
+  another account (and after a GAMBIT sign-out was signed straight back in as the same one). Both
+  `/login` and `/signup` start OAuth through `features/auth/googleSignIn.ts` (the only
+  `signInWithOAuth` call).
+- **Decision.** `options.queryParams = { prompt: 'select_account' }` next to the unchanged
+  `redirectTo`. Supabase forwards `queryParams` to Google's authorize URL. `select_account` (not
+  `consent`) re-asks only which account, not the scopes.
+- **Sign-out.** The header called `auth.signOut()` (global scope: revokes every refresh token).
+  supabase-js documents that a global sign-out that fails (offline, Supabase down) returns an error
+  and keeps the local session, and the header ignored the error, so the session cookie could
+  survive a visible sign-out. `features/auth/signOut.ts` (`signOutCompletely`) falls back to
+  `signOut({ scope: 'local' })`, which only clears local storage and cookies and cannot fail on the
+  network. The account-deletion flows already sign out locally and are unchanged.

@@ -52,6 +52,17 @@ describe('GET /auth/callback', () => {
         expect(res.headers.get('location')).toBe(`${ORIGIN}/lobby`)
     })
 
+    test.each([['/login'], ['/login?redirect=%2Flobby'], ['/signup'], ['/auth/exchange'], ['/auth/callback?code=x'], ['/reset-password']])(
+        'next=%j is an auth page: after sign-in the user lands on /lobby, never back in the login flow (ADR 0005)',
+        async (next) => {
+            expect(await location(`code=c_FAKE&next=${encodeURIComponent(next)}`)).toBe(`${ORIGIN}/lobby`)
+        },
+    )
+
+    test('a page that merely starts like an auth page is still followed (/loginhelp, /signups)', async () => {
+        expect(await location(`code=c_FAKE&next=${encodeURIComponent('/loginhelp')}`)).toBe(`${ORIGIN}/loginhelp`)
+    })
+
     test('no code → /login?error=no_code, whatever `next` says', async () => {
         expect(await location(`next=${encodeURIComponent('https://evil.example')}`)).toBe(`${ORIGIN}/login?error=no_code`)
         expect(exchangeCodeWithRetry).not.toHaveBeenCalled()

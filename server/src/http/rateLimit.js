@@ -3,7 +3,7 @@
  * Per-IP rate limit for the HTTP routes that cost something (NODE-12). A
  * limited request gets `429 { error: 'rate_limited' }` with `Retry-After`
  * (seconds) before the route runs. The client IP is `req.ip`; the app trusts
- * one proxy hop (Railway's), see http/app.js.
+ * one proxy hop (the host's load balancer), see http/app.js.
  */
 const { httpRuleFor } = require('../services/rateLimitRules');
 

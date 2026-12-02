@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { wakeMaverick } from '@/lib/api/offline';
 import { playGameStartSound } from '@/lib/sounds';
 import { resolveColor } from '../game';
 import type { ComputerSetup } from '../setupParams';
@@ -28,6 +29,11 @@ export function useComputerGame(preset: ComputerSetup | null = null) {
         playGameStartSound();
         if (resolved === 'b') setTimeout(() => maverickMove(), OPENING_REPLY_DELAY_MS);
     }, [colorChoice, resetBoard, maverickMove]);
+
+    // Render's free plan stops the engine when idle: start it while the player picks (ADR 0009).
+    useEffect(() => {
+        void wakeMaverick();
+    }, []);
 
     const autoStarted = useRef(false);
     useEffect(() => {

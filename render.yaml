@@ -15,14 +15,16 @@ services:
         - chess-engine/**
         - render.yaml
     envVars:
+      # One Stockfish on the free plan (512 MB, 0.1 CPU): the pool starts every instance at once,
+      # and Python + torch + the style model already take ~280 MB (ADR 0010, DEPLOY.md 3c).
       - key: STOCKFISH_POOL_SIZE
-        value: "2"
+        value: "1"
       - key: SUPABASE_URL
         sync: false
       # Secret key (sb_secret_...). The legacy SUPABASE_SERVICE_KEY is still read as a fallback.
       - key: SUPABASE_SECRET_KEY
         sync: false
-      # Shared secret for X-Engine-Key; set the same value on Railway and Vercel.
+      # Shared secret for X-Engine-Key; set the same value on Northflank and Vercel.
       - key: ENGINE_SHARED_SECRET
         sync: false
       # Optional fallback for the MAVERICK weights. Leave both empty while

@@ -29,7 +29,9 @@ test('a valid preset starts once with that difficulty; as Black MAVERICK opens',
     expect(screen.getByText('hard')).toBeInTheDocument()
     expect(sounds.playGameStartSound).toHaveBeenCalledTimes(1)
     await act(async () => { jest.advanceTimersByTime(1000) })
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    // The first call is the engine warm-up GET (ADR 0009); the move request is the POST.
+    const move = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')
+    const body = JSON.parse(move[1].body)
     expect(body.difficulty).toBe('hard')
 })
 

@@ -1,4 +1,4 @@
-import { AvatarImage } from '@/components/ui/AvatarImage';
+import { AvatarContent } from '@/components/ui/AvatarFallback';
 import { cn } from '@/lib/design/cn';
 
 export type AvatarSize = 'sm' | 'md' | 'lg' | 'xl';
@@ -25,7 +25,7 @@ const STATUS: Record<AvatarStatus, string> = {
 };
 
 interface AvatarProps {
-    /** Display name; its first letter is the fallback when there is no photo. */
+    /** Display name. Not drawn: without a photo the shared brand avatar is shown (ADR 0012). */
     name: string;
     src?: string | null;
     size?: AvatarSize;
@@ -36,8 +36,8 @@ interface AvatarProps {
     className?: string;
 }
 
-/** A round avatar: the photo when there is one, else the initial (decorative: `aria-hidden`). */
-export function Avatar({ name, src, size = 'sm', tone = 'accent', status, ring = false, className }: AvatarProps) {
+/** A round avatar: the photo when there is one, else the brand avatar (decorative: `aria-hidden`). */
+export function Avatar({ src, size = 'sm', tone = 'accent', status, ring = false, className }: AvatarProps) {
     const s = SIZES[size];
     return (
         <span
@@ -50,13 +50,9 @@ export function Avatar({ name, src, size = 'sm', tone = 'accent', status, ring =
                 className,
             )}
         >
-            {src ? (
-                <span className="h-full w-full overflow-hidden rounded-full">
-                    <AvatarImage src={src} size={s.px} />
-                </span>
-            ) : (
-                (name.charAt(0) || '?').toUpperCase()
-            )}
+            <span className="h-full w-full overflow-hidden rounded-full">
+                <AvatarContent src={src} size={s.px} />
+            </span>
             {status && (
                 <span
                     className={cn(

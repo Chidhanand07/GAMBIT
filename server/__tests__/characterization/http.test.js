@@ -526,7 +526,7 @@ describe('health endpoints [OBSERVABILITY] (NODE-21)', () => {
         expect(res.body).toEqual({ status: 'ok' });
     });
 
-    test('/api/health still answers for the Railway healthcheck', async () => {
+    test('/api/health still answers for the liveness probe', async () => {
         expect((await request(ctx.server).get('/api/health')).body).toEqual({ status: 'ok' });
     });
 

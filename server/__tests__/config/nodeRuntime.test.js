@@ -1,6 +1,6 @@
 /**
  * NODE-RUNTIME (NODE-01): one Node LTS line, pinned identically wherever a runtime is chosen:
- * `engines`, .nvmrc, the Docker image Railway builds, and CI.
+ * `engines`, .nvmrc, the Docker image Northflank builds, and CI.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,10 +26,10 @@ describe('Node runtime is pinned to one LTS line [NODE-RUNTIME]', () => {
         expect(dockerfile).not.toMatch(/npm install/);
     });
 
-    test('Railway builds that Dockerfile (no builder that picks its own Node)', () => {
-        const railway = read('server', 'railway.toml');
-        expect(railway).toMatch(/builder\s*=\s*"DOCKERFILE"/);
-        expect(railway).not.toMatch(/NIXPACKS/);
+    test('the deploy guide builds that Dockerfile (no buildpack that picks its own Node)', () => {
+        const guide = read('docs', 'deploy', 'northflank.md');
+        expect(guide).toMatch(/\| Build type \| Dockerfile \|/);
+        expect(guide).toMatch(/\| Dockerfile location \| `\/server\/Dockerfile` \|/);
     });
 
     test('every CI setup-node step reads the version from .nvmrc', () => {

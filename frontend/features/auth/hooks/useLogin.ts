@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useProfile } from '@/components/ProfileProvider';
-import { safeRedirectPath } from '@/lib/safeRedirect';
+import { postSignInPath } from '@/lib/safeRedirect';
 import { startGoogleSignIn } from '../googleSignIn';
 import { signInWithIdentifier } from '../login';
+import { fullPageLoad } from '../signup';
 import { loginErrorMessage } from '../loginErrors';
 import { useSecondFactorStep, type SecondFactorStep } from './useSecondFactorStep';
 
@@ -25,7 +26,6 @@ export interface LoginState {
 
 /** Email-or-username/password sign-in (server-side, F-101), Google OAuth and `?error=`/`?redirect=`. */
 export function useLogin(): LoginState {
-    const router = useRouter();
     const searchParams = useSearchParams();
     const { refetch: refetchProfile } = useProfile();
 
@@ -37,9 +37,9 @@ export function useLogin(): LoginState {
     const proceed = () => {
         // The session cookies came back on the response; the header and socket pick them up here.
         refetchProfile();
-        // S6: only a path on this site is followed; anything else goes to /lobby.
-        router.push(safeRedirectPath(searchParams.get('redirect')));
-        router.refresh();
+        // S6: only a path on this site, never an auth page, else /lobby. A full page load, not
+        // router.push: the router cache may still hold the proxy's redirect to /login (ADR 0005).
+        fullPageLoad(new URL(postSignInPath(searchParams.get('redirect')), window.location.origin).href);
     };
     // Read once: the URL clean-up below drops `?mfa=1` from the address bar.
     const [resumeSecondFactor] = useState(() => searchParams.get('mfa') === '1');

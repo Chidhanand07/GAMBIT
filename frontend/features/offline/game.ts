@@ -2,6 +2,7 @@
 import type { Chess, Move, Square } from 'chess.js';
 import { playCaptureSound, playCheckSound, playGameEndSound, playMoveSound } from '@/lib/sounds';
 import type { LastMove, Side } from './types';
+import { WAKING_STATUS } from './engineErrors';
 
 /** Play a sound appropriate to the move just made. */
 export function playSoundForMove(game: Chess, result: Move | null) {
@@ -78,9 +79,10 @@ export function undoToPlayerTurn(game: Chess, playerColor: Side): LastMove | nul
 export function statusOf(
     game: Chess,
     playerColor: Side,
-    opts: { resigned: boolean; gameOver: boolean; thinking: boolean },
+    opts: { resigned: boolean; gameOver: boolean; thinking: boolean; waking?: boolean },
 ) {
     if (opts.gameOver) return { text: resultText(game, playerColor, opts.resigned), tone: 'over' as const };
     if (game.turn() === playerColor && !opts.thinking) return { text: 'Your move', tone: 'move' as const };
+    if (opts.thinking && opts.waking) return { text: WAKING_STATUS, tone: 'wait' as const };
     return { text: opts.thinking ? 'MAVERICK is thinking...' : 'MAVERICK to move', tone: 'wait' as const };
 }

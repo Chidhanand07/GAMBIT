@@ -264,7 +264,7 @@ describe('settings page', () => {
         storage.upload.mockResolvedValue({ error: null })
         storage.getPublicUrl.mockReturnValue({ data: { publicUrl: 'https://cdn/u-1/avatar.png' } })
         const { container } = render(<SettingsPage />)
-        expect(screen.getAllByText('M')).toHaveLength(2) // card avatar + live preview
+        expect(document.querySelectorAll('img[data-avatar-fallback]')).toHaveLength(2) // card avatar + live preview: brand avatar (ADR 0012)
         const file = new File(['x'], 'me.photo.png', { type: 'image/png' })
         fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } })
         await flush()
