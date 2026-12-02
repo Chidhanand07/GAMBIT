@@ -67,6 +67,8 @@ export function useComputerBoard(difficulty: Difficulty) {
     return {
         ...state,
         ...actions,
+        /** MAVERICK's answer is taking long: a sleeping engine is booting (ADR 0009). */
+        waking: engine.waking,
         canRetryEngine: engine.canRetry,
         retryEngine: engine.retry,
         selectedSquare: input.selectedSquare,

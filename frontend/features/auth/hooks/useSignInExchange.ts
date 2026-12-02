@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { safeRedirectPath } from '@/lib/safeRedirect';
+import { postSignInPath } from '@/lib/safeRedirect';
+import { fullPageLoad } from '../signup';
 
 const OAUTH_FAILED = '/login?error=oauth_failed';
 const ERROR_REDIRECT_MS = 2000;
@@ -34,8 +35,8 @@ export function useSignInExchange(): string | null {
     const [errMsg, setErrMsg] = useState<string | null>(null);
 
     useEffect(() => {
-        // S6: only a path on this site is followed; anything else goes to /lobby.
-        const next = safeRedirectPath(searchParams.get('next'));
+        // S6: only a path on this site, never an auth page (ADR 0005); anything else goes to /lobby.
+        const next = postSignInPath(searchParams.get('next'));
         // F17: a sign-in that settles after the page is gone must not navigate, and the
         // error redirect timer is cleared on unmount.
         let active = true;
@@ -47,7 +48,8 @@ export function useSignInExchange(): string | null {
                 errorTimer = setTimeout(() => router.replace(OAUTH_FAILED), ERROR_REDIRECT_MS);
                 return;
             }
-            router.replace(next);
+            // Full page load: the proxy and server components must see the new cookies (ADR 0005).
+            fullPageLoad(new URL(next, window.location.origin).href);
         };
         const cleanup = () => {
             active = false;

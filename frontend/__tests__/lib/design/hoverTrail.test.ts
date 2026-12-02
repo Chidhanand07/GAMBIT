@@ -1,4 +1,4 @@
-import { attachHoverTrail } from '@/lib/design/hoverTrail'
+import { MAX_LIVE_TRACES, TRACE_FALLBACK_MS, attachHoverTrail } from '@/lib/design/hoverTrail'
 
 /** Root 400×240 (5 columns × 3 rows of 80px cells) at the viewport origin, unscaled. */
 function setup({ cell = '80px', width = 400, height = 240 } = {}) {
@@ -114,5 +114,60 @@ describe('attachHoverTrail', () => {
         move(root, 10, 10)
         expect(frames).toHaveLength(0)
         stop()
+    })
+
+    /** Sweeps the pointer across `n` cells of a wide root, one frame per cell. */
+    const sweep = (root: HTMLElement, n: number) => {
+        for (let i = 0; i <= n; i++) {
+            move(root, i * 80 + 10, 10)
+            flushFrame()
+        }
+    }
+
+    test(`never keeps more than ${MAX_LIVE_TRACES} traces alive: the oldest goes first (ADR 0008)`, () => {
+        const { root, grid, highlight } = setup({ width: 80 * 60 })
+        attachHoverTrail({ root, grid, highlight })
+        sweep(root, 40)
+        const traces = root.querySelectorAll<HTMLElement>('.gtrace')
+        expect(traces).toHaveLength(MAX_LIVE_TRACES)
+        // Cells 0..39 were left; the 24 newest (16..39) remain.
+        expect(traces[0].style.left).toBe(`${16 * 80}px`)
+        expect(traces[traces.length - 1].style.left).toBe(`${39 * 80}px`)
+    })
+
+    test('a trace whose animationend never fires (reduced motion: display:none) is removed by the fallback', () => {
+        jest.useFakeTimers({ doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+        try {
+            const { root, grid, highlight } = setup()
+            attachHoverTrail({ root, grid, highlight })
+            sweep(root, 3)
+            expect(root.querySelectorAll('.gtrace')).toHaveLength(3)
+            jest.advanceTimersByTime(TRACE_FALLBACK_MS - 1)
+            expect(root.querySelectorAll('.gtrace')).toHaveLength(3)
+            jest.advanceTimersByTime(1)
+            expect(root.querySelectorAll('.gtrace')).toHaveLength(0)
+        } finally {
+            jest.useRealTimers()
+        }
+    })
+
+    test('animationend and the fallback together remove a trace once; cleanup cancels pending timers', () => {
+        jest.useFakeTimers({ doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+        const clear = jest.spyOn(global, 'clearTimeout')
+        try {
+            const { root, grid, highlight } = setup()
+            const detach = attachHoverTrail({ root, grid, highlight })
+            sweep(root, 2)
+            const [first] = root.querySelectorAll<HTMLElement>('.gtrace')
+            first.dispatchEvent(new Event('animationend'))
+            expect(root.querySelectorAll('.gtrace')).toHaveLength(1)
+            expect(clear).toHaveBeenCalledTimes(1)
+            detach()
+            expect(root.querySelectorAll('.gtrace')).toHaveLength(0)
+            expect(clear).toHaveBeenCalledTimes(2)
+            expect(jest.getTimerCount()).toBe(0)
+        } finally {
+            jest.useRealTimers()
+        }
     })
 })

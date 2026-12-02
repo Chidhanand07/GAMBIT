@@ -198,92 +198,6 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* ── Hover trail (HANDOFF §4.1) ─────────────────────────────────────────────────────── */
-  .g-trail {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: -1;
-    overflow: hidden;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, var(--trail-cell));
-    grid-auto-rows: var(--trail-cell);
-  }
-  .tc {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-10);
-    font-family: var(--font-family-symbols);
-    font-size: 40px;
-    line-height: 1;
-    transition: background-color var(--duration-2400) ease, box-shadow var(--duration-2400) ease, transform var(--duration-2400) ease;
-  }
-  .tc::after { opacity: 0; color: var(--color-accent); transition: opacity var(--duration-2400) ease, transform var(--duration-2400) ease; }
-  .tc:nth-child(7n+4)::after { content: "\265E\FE0E"; }
-  .tc:nth-child(11n+8)::after { content: "\265D\FE0E"; }
-  .tc:nth-child(17n+12)::after { content: "\265C\FE0E"; }
-  .tc:nth-child(29n+19)::after { content: "\265B\FE0E"; }
-  .tc:nth-child(41n+25)::after { content: "\265A\FE0E"; }
-  .tc:hover { background-color: rgba(239,191,91,0.2); box-shadow: var(--shadow-trail-hot); transform: scale(1.06); transition-duration: 0s; }
-  .tc:hover::after { opacity: 0.9; transform: scale(1.1) rotate(-6deg); transition-duration: 0s; }
-  .tc:hover + .tc, .tc:has(+ .tc:hover) { background-color: rgba(239,191,91,0.09); transition-duration: 0.2s; }
-  .tc.hot { background-color: rgba(239,191,91,0.2); box-shadow: var(--shadow-trail-hot); transform: scale(1.06); transition-duration: 0s; }
-  .tc.hot::after { opacity: 0.9; transform: scale(1.1) rotate(-6deg); transition-duration: 0s; }
-  .tc.warm { background-color: rgba(239,191,91,0.09); transition-duration: 0.2s; }
-  /* Active cell under the pointer (the `hl` span in Main.dc.html). */
-  .ghl {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: var(--trail-cell);
-    height: var(--trail-cell);
-    box-sizing: border-box;
-    border-radius: var(--radius-10);
-    pointer-events: none;
-    z-index: -1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--font-family-symbols);
-    font-size: 40px;
-    line-height: 1;
-    color: rgba(239,191,91,0.7);
-    background: rgba(239,191,91,0.10);
-    border: 1px solid rgba(239,191,91,0.45);
-    box-shadow: var(--shadow-trail-active);
-    opacity: 0;
-    transition: opacity var(--duration-500) ease;
-  }
-  .ghl.on { opacity: 1; }
-  .gtrace {
-    position: absolute;
-    width: var(--trail-cell);
-    height: var(--trail-cell);
-    box-sizing: border-box;
-    border-radius: var(--radius-10);
-    pointer-events: none;
-    z-index: -1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--font-family-symbols);
-    font-size: 40px;
-    line-height: 1;
-    color: var(--color-accent);
-    background: rgba(239,191,91,0.16);
-    box-shadow: var(--shadow-trail-trace);
-    animation: gtrace var(--duration-2400) ease forwards;
-  }
-  @keyframes gtrace { 0% { opacity: 1; transform: scale(1.06); } 100% { opacity: 0; transform: scale(1); } }
-  @media (prefers-reduced-motion: reduce) {
-    .gtrace, .ghl { display: none; }
-    .tc, .tc::after { transition: none !important; }
-  }
-
   /* ── Header popovers and menu items ─────────────────────────────────────────────────── */
   .gp {
     position: absolute;
@@ -539,4 +453,94 @@
   @media (prefers-reduced-motion: reduce) {
     .g-toast-in { animation: none; }
   }
+}
+
+/* ── Hover trail (HANDOFF §4.1) ─────────────────────────────────────────────────────── */
+/* Deliberately OUTSIDE @layer (ADR 0007): Tailwind purges layered rules whose class names it
+   cannot find in `content`, and .tc / .gtrace are created in code (lib/design/hoverTrail.ts).
+   The .gtrace rule was purged from production that way. The trail elements carry no utility
+   classes, so being unlayered changes no cascade. */
+.g-trail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--trail-cell));
+  grid-auto-rows: var(--trail-cell);
+}
+.tc {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-10);
+  font-family: var(--font-family-symbols);
+  font-size: 40px;
+  line-height: 1;
+  transition: background-color var(--duration-2400) ease, box-shadow var(--duration-2400) ease, transform var(--duration-2400) ease;
+}
+.tc::after { opacity: 0; color: var(--color-accent); transition: opacity var(--duration-2400) ease, transform var(--duration-2400) ease; }
+.tc:nth-child(7n+4)::after { content: "\265E\FE0E"; }
+.tc:nth-child(11n+8)::after { content: "\265D\FE0E"; }
+.tc:nth-child(17n+12)::after { content: "\265C\FE0E"; }
+.tc:nth-child(29n+19)::after { content: "\265B\FE0E"; }
+.tc:nth-child(41n+25)::after { content: "\265A\FE0E"; }
+.tc:hover { background-color: rgba(239,191,91,0.2); box-shadow: var(--shadow-trail-hot); transform: scale(1.06); transition-duration: 0s; }
+.tc:hover::after { opacity: 0.9; transform: scale(1.1) rotate(-6deg); transition-duration: 0s; }
+.tc:hover + .tc, .tc:has(+ .tc:hover) { background-color: rgba(239,191,91,0.09); transition-duration: 0.2s; }
+.tc.hot { background-color: rgba(239,191,91,0.2); box-shadow: var(--shadow-trail-hot); transform: scale(1.06); transition-duration: 0s; }
+.tc.hot::after { opacity: 0.9; transform: scale(1.1) rotate(-6deg); transition-duration: 0s; }
+.tc.warm { background-color: rgba(239,191,91,0.09); transition-duration: 0.2s; }
+/* Active cell under the pointer (the `hl` span in Main.dc.html). */
+.ghl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--trail-cell);
+  height: var(--trail-cell);
+  box-sizing: border-box;
+  border-radius: var(--radius-10);
+  pointer-events: none;
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-family-symbols);
+  font-size: 40px;
+  line-height: 1;
+  color: rgba(239,191,91,0.7);
+  background: rgba(239,191,91,0.10);
+  border: 1px solid rgba(239,191,91,0.45);
+  box-shadow: var(--shadow-trail-active);
+  opacity: 0;
+  transition: opacity var(--duration-500) ease;
+}
+.ghl.on { opacity: 1; }
+.gtrace {
+  position: absolute;
+  width: var(--trail-cell);
+  height: var(--trail-cell);
+  box-sizing: border-box;
+  border-radius: var(--radius-10);
+  pointer-events: none;
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-family-symbols);
+  font-size: 40px;
+  line-height: 1;
+  color: var(--color-accent);
+  background: rgba(239,191,91,0.16);
+  box-shadow: var(--shadow-trail-trace);
+  animation: gtrace var(--duration-2400) ease forwards;
+}
+@keyframes gtrace { 0% { opacity: 1; transform: scale(1.06); } 100% { opacity: 0; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .gtrace, .ghl { display: none; }
+  .tc, .tc::after { transition: none !important; }
 }

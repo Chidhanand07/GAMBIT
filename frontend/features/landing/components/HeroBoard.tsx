@@ -1,4 +1,4 @@
-import { Piece } from '@/components/chess/Piece';
+import { PieceArt } from '@/components/chess/pieceArt';
 import { cn } from '@/lib/design/cn';
 import { heroSquares, type HeroSquareFill } from '../heroBoard';
 import { HERO_POSITION } from '../landingContent';
@@ -15,7 +15,8 @@ const SQUARES = heroSquares(HERO_POSITION);
 /**
  * The landing board (Home.dc.html): a static King's Gambit position with the last move (h2–h4)
  * in gold. A Server Component with the mockup's own structure (a grid of 64 square cells, each
- * piece at 86% of its cell), so it costs the landing page no client JavaScript.
+ * piece at 86% of its cell), so it costs the landing page no client JavaScript. It draws the
+ * Gambit set with `PieceArt`: `Piece` reads a client context and cannot run here (F-170).
  */
 export function HeroBoard() {
     return (
@@ -33,7 +34,8 @@ export function HeroBoard() {
                             className={cn('flex aspect-square items-center justify-center', FILLS[fill])}
                         >
                             {piece && (
-                                <Piece
+                                <PieceArt
+                                    set="gambit"
                                     color={piece.color}
                                     type={piece.type}
                                     className="h-[86%] w-[86%] drop-shadow-piece"

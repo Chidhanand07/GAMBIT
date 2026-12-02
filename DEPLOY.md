@@ -251,7 +251,7 @@ the model download pair; values marked `sync: false` there are entered in the da
 | `ENGINE_SHARED_SECRET` | **yes** | empty | Callers must send it as `X-Engine-Key`. While it is empty every endpoint except `GET /health` answers 503; a wrong key gets 401. Same value on Railway and Vercel (`openssl rand -hex 32`). | yes |
 | `SUPABASE_URL` | yes, for reviews | empty | Project URL. Used to check that a game exists and is completed, and to write its review. | no |
 | `SUPABASE_SECRET_KEY` | yes, for reviews | empty | Secret key (`sb_secret_…`). Fallback: `SUPABASE_SERVICE_KEY`. Without URL and key, `POST /analyse-game` answers 503 "Game lookup unavailable" and no review is stored. | yes |
-| `STOCKFISH_POOL_SIZE` | no | `1` (`render.yaml` sets `1`) | Number of Stockfish instances. Each is a separate process with its own NNUE network and hash table, so this is the biggest memory dial: keep `1` on the 512 MB free plan (ADR 0016). | no |
+| `STOCKFISH_POOL_SIZE` | no | `1` (`render.yaml` sets `1`) | Number of Stockfish instances. Each is a separate process with its own NNUE network and hash table, so this is the biggest memory dial: keep `1` on the 512 MB free plan (ADR 0016; see 3f). | no |
 | `STOCKFISH_THREADS` | no | `1` | UCI `Threads` sent to every instance. | no |
 | `STOCKFISH_HASH_MB` | no | `16` | UCI `Hash` (MB) sent to every instance. | no |
 | `MEMORY_LIMIT_MB` | no | `512` | The container's memory budget. One structured `memory_high` warning is logged each time usage crosses 80% of it (ADR 0017). Raise it with the plan. | no |
@@ -273,7 +273,40 @@ Scores at the engine's HTTP boundary are always from **White's** point of view
 After deploy, copy the URL e.g. `https://gambit-engine.onrender.com`. It is `GAMBIT_ENGINE_URL` on
 Railway and on Vercel.
 
+Set it **without a trailing slash** and in **both** the Production and Preview environments on
+Vercel (Project → Settings → Environment Variables), together with `ENGINE_SHARED_SECRET`. A preview
+deployment without them answers "Engine not configured".
+
+Check it before you paste it anywhere:
+```bash
+curl -i https://<your-engine>.onrender.com/health     # 200 {"status":"ok","engine":"online"}
+```
+A `404` with the header `x-render-routing: no-server` (body `Not Found`) means no Render service
+lives at that hostname (renamed, deleted or suspended service, or a typo). That is what MAVERICK
+showed as "Not Found" (ADR 0009); `/api/maverick-move` now logs it as
+`GAMBIT_ENGINE_URL does not point at a running engine` and the page says MAVERICK is offline.
+
 > **Note**: Render free tier spins down after 15 min of inactivity. Upgrade to Starter ($7/mo) to keep it always-on.
+
+### 3f. Render free plan: required settings
+
+| Setting | Value | Why |
+|---|---|---|
+| Instance type | Free (512 MB, 0.1 CPU) or larger | |
+| `STOCKFISH_POOL_SIZE` | `1` | Each Stockfish is a process with its own hash and NNUE network. Measured in CI under a 512 MiB limit (ADRs 0010, 0016; `chess-engine/scripts/mem_profile.py`): with one instance and the numpy model the container peaks at ~267 MiB, while the old torch image with two instances was killed before it answered `/health`. `render.yaml` sets `1`; a service created before this change keeps its old value until you change it in the dashboard or sync the Blueprint. |
+| Health check path | `/health` | Public; also what the web app pings to wake the engine. It reports `memory_rss_mb` and `memory_peak_mb` (ADR 0017). |
+| `ENGINE_SHARED_SECRET` | same value as Vercel and the game server | 401/403 otherwise (logged by the web app as a secret mismatch). |
+
+**Cold starts.** After 15 idle minutes Render stops the instance; the next request waits while it
+boots (~50 s on 0.1 CPU when the image still imported torch; ADR 0015 removed torch, so expect less,
+not yet re-measured on Render). The web app copes (ADR 0009): the offline page
+pings `GET /api/maverick-move` when it opens (which calls `/health`), each move request makes one
+25-second attempt, the page retries a waking, busy or unreachable engine with backoff (2 s, 4 s, then
+8 s) for up to a minute while it shows "Waking up the engine…", and only then shows a plain message
+with Retry. To avoid cold starts entirely, use a paid instance.
+
+The style model is loaded at startup, not lazily: every MAVERICK move needs it, so loading it on the
+first move would only move the load into the first request's wait.
 
 ### 3e. The MAVERICK style model (`style_model.npz`)
 The computer opponent's "plays like me" network runs in numpy, without torch (ADR 0015). The
@@ -630,6 +663,12 @@ The script runs `supabase db diff --remote --schema public` (`--linked` on CLI 2
 5. Never fix drift by editing the remote by hand, and never edit an already-applied migration file (SEC-08). If only the history table disagrees (`migration list` shows a version on one side), reconcile it with `supabase migration repair`.
 
 > Not yet verified: the script and workflow follow the Supabase CLI v3.1.0 reference but have not been run against a real project. Confirm the first manual run before relying on the schedule.
+
+### 9a. Unapplied migrations (`npm run db:drift`, local only)
+
+Schema drift (above) compares table definitions. `npm run db:drift` answers a narrower question: is every file in `supabase/migrations` recorded as applied in the linked database, and is nothing recorded there that the repo lacks? It runs `supabase migration list --remote` (read-only) and exits `0` in sync, `1` on drift, `2` when it cannot check.
+
+It runs **only on a developer machine**, never in CI against production (ADR 0003). Steps, what each result means, and what to do about drift: [docs/runbooks/migration-drift.md](docs/runbooks/migration-drift.md).
 
 ---
 

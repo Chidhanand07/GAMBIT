@@ -3,14 +3,29 @@ const getVerifiedUserId = jest.fn();
 jest.mock('@/lib/server/identity', () => ({ getVerifiedUserId: () => getVerifiedUserId() }));
 
 const maybeSingle = jest.fn();
-interface Query { select: jest.Mock; eq: jest.Mock; maybeSingle: () => unknown }
-const query: Query = { select: jest.fn((): Query => query), eq: jest.fn((): Query => query), maybeSingle: () => maybeSingle() };
+interface Query {
+    select: jest.Mock;
+    eq: jest.Mock;
+    maybeSingle: () => unknown;
+}
+const query: Query = {
+    select: jest.fn((): Query => query),
+    eq: jest.fn((): Query => query),
+    maybeSingle: () => maybeSingle(),
+};
 const from = jest.fn(() => query);
 jest.mock('@/lib/server/supabase', () => ({ createUserClient: async () => ({ from }) }));
 
-import { getViewer, toViewerProfile } from '@/lib/server/viewer';
+import { getViewer, toViewerProfile, VIEWER_TIMEOUT_MS } from '@/lib/server/viewer';
 
-const ROW = { id: 'u1', username: 'alice', display_name: 'Alice', avatar_url: null, rating_rapid: 1499.6, email: 'x@y.z' };
+const ROW = {
+    id: 'u1',
+    username: 'alice',
+    display_name: 'Alice',
+    avatar_url: null,
+    rating_rapid: 1499.6,
+    email: 'x@y.z',
+};
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -46,10 +61,54 @@ describe('getViewer', () => {
     });
 });
 
+describe('getViewer fails soft (F-173)', () => {
+    afterEach(() => jest.useRealTimers());
+
+    test('the session check rejects: unknown, logged, never thrown', async () => {
+        const errorLog = jest.spyOn(console, 'error').mockImplementation(() => {});
+        getVerifiedUserId.mockRejectedValue(new Error('JWKS fetch failed'));
+        expect(await getViewer()).toEqual({ status: 'unknown' });
+        expect(errorLog).toHaveBeenCalled();
+        errorLog.mockRestore();
+    });
+
+    test('Supabase never answers: unknown after the timeout, with a warning', async () => {
+        jest.useFakeTimers();
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        getVerifiedUserId.mockReturnValue(new Promise(() => {}));
+        const viewer = getViewer();
+        await jest.advanceTimersByTimeAsync(VIEWER_TIMEOUT_MS);
+        expect(await viewer).toEqual({ status: 'unknown' });
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${VIEWER_TIMEOUT_MS} ms`));
+        warn.mockRestore();
+    });
+
+    test('the profile read hangs after a verified session: unknown after the timeout', async () => {
+        jest.useFakeTimers();
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        getVerifiedUserId.mockResolvedValue('u1');
+        maybeSingle.mockReturnValue(new Promise(() => {}));
+        const viewer = getViewer();
+        await jest.advanceTimersByTimeAsync(VIEWER_TIMEOUT_MS);
+        expect(await viewer).toEqual({ status: 'unknown' });
+        warn.mockRestore();
+    });
+
+    test("Next's dynamic-usage signal is rethrown, so the route is never prerendered", async () => {
+        const signal = Object.assign(new Error('Dynamic server usage: cookies'), { digest: 'DYNAMIC_SERVER_USAGE' });
+        getVerifiedUserId.mockRejectedValue(signal);
+        await expect(getViewer()).rejects.toBe(signal);
+    });
+});
+
 test('toViewerProfile rejects rows without an id or username and drops unknown types', () => {
     expect(toViewerProfile(null)).toBeNull();
     expect(toViewerProfile({ id: 'u1' })).toBeNull();
     expect(toViewerProfile({ id: 'u1', username: 'a', display_name: 7, rating_rapid: '1500' })).toEqual({
-        id: 'u1', username: 'a', display_name: null, avatar_url: null, rating_rapid: null,
+        id: 'u1',
+        username: 'a',
+        display_name: null,
+        avatar_url: null,
+        rating_rapid: null,
     });
 });

@@ -24,6 +24,12 @@ const auth = {
     },
 }
 jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ auth }) }))
+// A finished sign-in is a full page load (ADR 0005); `go` records where to.
+const go = jest.fn()
+jest.mock('@/features/auth/signup', () => ({
+    ...jest.requireActual('@/features/auth/signup'),
+    fullPageLoad: (url: string) => go(new URL(url).pathname + new URL(url).search),
+}))
 let profile: { id: string } | null = { id: 'u1' }
 jest.mock('@/components/ProfileProvider', () => ({ useProfile: () => ({ profile, refetch: jest.fn() }) }))
 
@@ -56,7 +62,7 @@ describe('sign-in with two-factor on', () => {
     test('after the password, the code step is shown and nothing is opened yet', async () => {
         await signInWithPassword()
         expect(screen.getByText('Two-factor sign-in')).toBeInTheDocument()
-        expect(push).not.toHaveBeenCalled()
+        expect(go).not.toHaveBeenCalled()
     })
 
     test('a wrong code is refused; the right one continues to the requested page', async () => {
@@ -65,18 +71,18 @@ describe('sign-in with two-factor on', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
         await flush()
         expect(screen.getByText(/That code is not right/)).toBeInTheDocument()
-        expect(push).not.toHaveBeenCalled()
+        expect(go).not.toHaveBeenCalled()
         fireEvent.change(screen.getByLabelText('Authentication code'), { target: { value: '123456' } })
         fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
         await flush()
         expect(auth.mfa.challengeAndVerify).toHaveBeenLastCalledWith({ factorId: 'f1', code: '123456' })
-        expect(push).toHaveBeenCalledWith('/settings')
+        expect(go).toHaveBeenCalledWith('/settings')
     })
 
     test('two-factor off: the password alone signs in, as before', async () => {
         auth.mfa.getAuthenticatorAssuranceLevel.mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null })
         await signInWithPassword()
-        expect(push).toHaveBeenCalledWith('/settings')
+        expect(go).toHaveBeenCalledWith('/settings')
         expect(screen.queryByText('Two-factor sign-in')).not.toBeInTheDocument()
     })
 

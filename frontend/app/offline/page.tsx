@@ -48,7 +48,7 @@ function ComputerGame() {
     }
 
     const bars = { game, playerColor, difficulty, gameOver };
-    const status = statusOf(game, playerColor, { resigned: board.resigned, gameOver, thinking });
+    const status = statusOf(game, playerColor, { resigned: board.resigned, gameOver, thinking, waking: board.waking });
     return (
         <GameLayout
             focus={false}

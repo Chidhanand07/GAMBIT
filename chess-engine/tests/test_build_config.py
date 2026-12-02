@@ -91,3 +91,12 @@ def test_the_deploy_guide_explains_the_manual_model_upload():
     deploy = read(REPO_ROOT, "DEPLOY.md")
     assert "shasum -a 256 style_model.npz" in deploy
     assert "apt-get install -y stockfish && pip install" not in deploy  # the old native build
+
+
+def test_the_render_blueprint_runs_one_stockfish_on_the_free_plan():
+    """512 MB (Render free): Python + torch + the style model take ~280 MB, and the pool starts every
+    Stockfish at once, so a second instance risks the OOM killer (ADR 0010, DEPLOY.md 3c)."""
+    blueprint = uncommented(read(REPO_ROOT, "render.yaml"))
+    match = re.search(r"- key: STOCKFISH_POOL_SIZE\s*\n\s*value:\s*\"?(\d+)\"?", blueprint)
+    assert match, "render.yaml must set STOCKFISH_POOL_SIZE"
+    assert match.group(1) == "1"

@@ -15,7 +15,7 @@ services:
         - chess-engine/**
         - render.yaml
     envVars:
-      # One Stockfish on the 512 MB free plan (ADR 0016): each instance is a process
+      # One Stockfish on the 512 MB free plan (ADRs 0010, 0016): each instance is a process
       # with its own NNUE network and hash table.
       - key: STOCKFISH_POOL_SIZE
         value: "1"

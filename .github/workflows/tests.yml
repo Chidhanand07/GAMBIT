@@ -98,6 +98,13 @@ jobs:
           NEXT_PUBLIC_SOCKET_URL: http://127.0.0.1:3001
           NEXT_TELEMETRY_DISABLED: '1'
         run: npm run build
+      # The hover trail's rules are created in code, so Tailwind can purge them (ADR 0007).
+      - name: Built CSS keeps the hover trail
+        run: |
+          css=$(find .next/static -name '*.css' -exec cat {} +)
+          for rule in '.gtrace{' '.g-trail{' '.tc{' '@keyframes gtrace'; do
+            grep -qF "$rule" <<<"$css" || { echo "::error::built CSS is missing $rule (ADR 0007)"; exit 1; }
+          done
 
   engine:
     name: Chess engine (Python)
