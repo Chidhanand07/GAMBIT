@@ -251,7 +251,7 @@ the model download pair; values marked `sync: false` there are entered in the da
 | `ENGINE_SHARED_SECRET` | **yes** | empty | Callers must send it as `X-Engine-Key`. While it is empty every endpoint except `GET /health` answers 503; a wrong key gets 401. Same value on Railway and Vercel (`openssl rand -hex 32`). | yes |
 | `SUPABASE_URL` | yes, for reviews | empty | Project URL. Used to check that a game exists and is completed, and to write its review. | no |
 | `SUPABASE_SECRET_KEY` | yes, for reviews | empty | Secret key (`sb_secret_…`). Fallback: `SUPABASE_SERVICE_KEY`. Without URL and key, `POST /analyse-game` answers 503 "Game lookup unavailable" and no review is stored. | yes |
-| `STOCKFISH_POOL_SIZE` | no | `4` (`render.yaml` sets `2`) | Number of Stockfish instances. `2` on the free tier. | no |
+| `STOCKFISH_POOL_SIZE` | no | `4` (`render.yaml` sets `1`) | Number of Stockfish instances, all started together on first use. **`1` on the free plan** (512 MB): see 3f. | no |
 | `ENGINE_MAX_QUEUE` | no | `2 × STOCKFISH_POOL_SIZE` | Requests allowed to **wait** for an instance beyond those in use. Beyond it: 503 `{"detail":"Engine busy"}` with `Retry-After`. | no |
 | `ENGINE_QUEUE_TIMEOUT_SECONDS` | no | `5` | Longest wait for an instance before 503 "Engine busy". Must be > 0 (the engine refuses to start otherwise). `GET /health` never waits; post-game reviews are checked when requested and then wait. | no |
 | `STOCKFISH_PATH` | no | `stockfish` on `PATH` | Do not set on Render: the Dockerfile sets `/usr/games/stockfish` (3b). | no |
@@ -270,7 +270,39 @@ Scores at the engine's HTTP boundary are always from **White's** point of view
 After deploy, copy the URL e.g. `https://gambit-engine.onrender.com`. It is `GAMBIT_ENGINE_URL` on
 Railway and on Vercel.
 
+Set it **without a trailing slash** and in **both** the Production and Preview environments on
+Vercel (Project → Settings → Environment Variables), together with `ENGINE_SHARED_SECRET`. A preview
+deployment without them answers "Engine not configured".
+
+Check it before you paste it anywhere:
+```bash
+curl -i https://<your-engine>.onrender.com/health     # 200 {"status":"ok","engine":"online"}
+```
+A `404` with the header `x-render-routing: no-server` (body `Not Found`) means no Render service
+lives at that hostname (renamed, deleted or suspended service, or a typo). That is what MAVERICK
+showed as "Not Found" (ADR 0009); `/api/maverick-move` now logs it as
+`GAMBIT_ENGINE_URL does not point at a running engine` and the page says MAVERICK is offline.
+
 > **Note**: Render free tier spins down after 15 min of inactivity. Upgrade to Starter ($7/mo) to keep it always-on.
+
+### 3f. Render free plan: required settings
+
+| Setting | Value | Why |
+|---|---|---|
+| Instance type | Free (512 MB, 0.1 CPU) or larger | |
+| `STOCKFISH_POOL_SIZE` | `1` | Measured locally (ADR 0010): Python + FastAPI + torch + the style model peak at ~280 MB; each Stockfish adds its hash (16 MB) and network (~70-150 MB depending on the Debian version). The pool starts all instances on first use, so `2` can cross 512 MB and get the process killed. `render.yaml` sets `1`; a service created before this change keeps its old value until you change it in the dashboard or sync the Blueprint. |
+| Health check path | `/health` | Public; also what the web app pings to wake the engine. |
+| `ENGINE_SHARED_SECRET` | same value as Vercel and the game server | 401/403 otherwise (logged by the web app as a secret mismatch). |
+
+**Cold starts.** After 15 idle minutes Render stops the instance; the next request waits while it
+boots (~50 s on 0.1 CPU: importing torch dominates). The web app copes (ADR 0009): the offline page
+pings `GET /api/maverick-move` when it opens (which calls `/health`), each move request makes one
+25-second attempt, the page retries a waking, busy or unreachable engine with backoff (2 s, 4 s, then
+8 s) for up to a minute while it shows "Waking up the engine…", and only then shows a plain message
+with Retry. To avoid cold starts entirely, use a paid instance.
+
+The style model is loaded at startup, not lazily: every MAVERICK move needs it, so loading it on the
+first move would only move the same ~220 MB (mostly torch) into the first request's wait.
 
 ### 3e. The MAVERICK style model (`style_model.pt`)
 The computer opponent's "plays like me" network is the file `chess-engine/style_model.pt`
