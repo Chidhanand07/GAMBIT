@@ -116,6 +116,26 @@ instead of one file per ADR under `docs/refactor/adr/`.
 | [F-097](#f-097) | TEST Supabase project guard: env files, fail-closed production check, `db push --remote` | V2-A1 | PARITY-HARNESS |
 | [F-098](#f-098) | Idempotent TEST seed via the admin API; live game through the private-invite flow; local stack | V2-A1 | PARITY-HARNESS |
 | [F-099](#f-099) | Opt-in `Parity (visual)` CI job: manual or `parity` label; not a required check | V2-A1 | PARITY-HARNESS |
+| [F-120](#f-120) | Rated games store both ratings before/after; only `apply_game_result` writes them | B1 | RATING-SNAPSHOT |
+| [F-121](#f-121) | Rating chart, Peak and Low from the stored snapshots (supersedes F-082) | B1 | RATING-HISTORY |
+| [F-122](#f-122) | Best win = highest opponent rating at the time, per pool, from the snapshots | B1 | BEST-WIN |
+| [F-123](#f-123) | Openings from stored moves via a built-in ECO table; `moves` index and browser writes revoked | B1 | OPENINGS |
+| [F-124](#f-124) | `games.end_reason` written by the finalizer; game length from the final FEN | B1 | GAME-ENDINGS |
+| [F-125](#f-125) | "All" = best pool with ≥ 1 rated game; `leaderboard_rank` for any place; friends carry every pool | B1 | RANKINGS |
+| [F-126](#f-126) | Board country chip: two-letter code derived from `profiles.country` via Intl | B1 | COUNTRY-CHIP |
+| [F-127](#f-127) | Public-profile fields (city, website, favourites, pronouns, style, experience): CHECK + zod, owner-only grants | B1 | PROFILE-FIELDS |
+| [F-160](#f-160) | Achievements "N in a row" and "Top N" from the longest win streak and the best pool's `leaderboard_rank` | STACK | ACHIEVEMENTS |
+| [F-140](#f-140) | Preferences live in `public.user_preferences` (owner-only RLS, column grants); browser copy uploaded once | B3 | SETTINGS-PREFS |
+| [F-141](#f-141) | What each Notifications / Privacy switch does, and where it is enforced | B3 | SETTINGS-PREFS |
+| [F-142](#f-142) | Weekly digest, "Appear in search" and sign-in e-mails are stored but have nothing to drive yet | B3 | SETTINGS-PREFS |
+| [F-143](#f-143) | Change e-mail: `updateUser` on the session client, token-hash confirm route, strict rate limit | B3 | CHANGE-EMAIL |
+| [F-144](#f-144) | Two-factor: Supabase TOTP enrolled in the browser; AAL2 enforced on account changes and at sign-in | B3 | TWO-FACTOR |
+| [F-145](#f-145) | Delete account: re-authenticate, ban, one SQL transaction (games anonymised to NULL), then the auth user | B3 | DELETE-ACCOUNT |
+| [F-146](#f-146) | `premoves` / `allow_takebacks` stored as typed preference columns for the game server | B3 | SETTINGS-PREFS |
+| [F-147](#f-147) | Piece sets Gambit / Classic / Line art: SVG artwork and the mockup's Unicode glyphs, via a piece-set context | B3 | PIECE-SETS |
+| [F-163](#f-163) | One leaderboard: the opt-out view carries B1's columns and `leaderboard_rank` counts only listed players | STACK | LEADERBOARD-AGREE |
+| [F-164](#f-164) | `delete_account` re-checked on the stacked schema; a uuid-column guard joins the FK guard | STACK | DELETE-ACCOUNT |
+| [F-168](#f-168) | Root-layout account code keeps the landing lean: lazy Supabase client, no `/api/settings` without a session | STACK | LANDING-LEAN |
 
 **Redesign v2 — parity fixes** (branch `v2/parity-fixes`, track A2–A4; F-100–F-109).
 
@@ -140,6 +160,30 @@ instead of one file per ADR under `docs/refactor/adr/`.
 
 | ADR | Title | PR | Items |
 |---|---|---|---|
+
+**Redesign v2, live data** (branch `feat/design-data-live`; PR column = B2).
+
+| ADR | Title | PR | Items |
+|---|---|---|---|
+| [F-130](#f-130) | Spectator counts in Redis with a heartbeat; the lobby reads them over its socket | B2 | LIVE-1 |
+| [F-131](#f-131) | Friend "Away": each tab reports idleness in its presence payload | B2 | LIVE-2 |
+| [F-132](#f-132) | The lobby's rating range is the matchmaker's own window, pushed when it widens | B2 | LIVE-3 |
+| [F-133](#f-133) | The resign dialog's "about N rating points" is a socket ack from the real Glicko-2 service | B2 | LIVE-4 |
+| [F-134](#f-134) | `/analysis?game=<id>`: a finished game's moves and stored review, private games for players only | B2 | LIVE-5 |
+| [F-161](#f-161) | The Overview's Away slot (F-104) is fed by presence's away set; the profile-only `friendStatus` goes | STACK | AWAY-WIRING |
+| [F-162](#f-162) | Finished games open on `/analysis?game=<id>`: profile Games "Review" and the result page's "Open in analysis" | STACK | ANALYSIS-LINKS |
+
+**Redesign v2, track B4 — game actions** (branch `v2/game-actions`; PR column = B4).
+
+| ADR | Title | PR | Items |
+|---|---|---|---|
+| [F-150](#f-150) | Draw offers are approved: the owner kept the "Draw offers approved" line in the brief | B4 | DRAW-OFFER |
+| [F-151](#f-151) | Server-side draw offers: state in Redis, one offer per side per two own moves, accepted through the finalizer | B4 | DRAW-OFFER |
+| [F-165](#f-165) | An accepted draw offer is stored as `end_reason = 'agreement'` (CHECK extended); profile counts it as "Stalemate or draw" | STACK | DRAW-OFFER |
+| [F-152](#f-152) | Takebacks: undo own last move (two plies after a reply), opponent's per-game opt-in, per-ply clock snapshots, `moves` rows deleted | B4 | TAKEBACK |
+| [F-153](#f-153) | Premoves: one queued move per player in Redis, played in the opponent's move transaction at zero thinking time | B4 | PREMOVE |
+| [F-166](#f-166) | Takebacks and premoves follow the players' stored preferences, read by the game server; the per-game `takeback_pref` declaration is removed | STACK | GAME-PREFS |
+| [F-167](#f-167) | The game server keeps DELETE on `moves` and UPDATE on every `games` column the game actions write; no migration needed, pinned by pgTAP | STACK | GAME-ACTIONS-GRANTS |
 
 ---
 
@@ -2897,3 +2941,903 @@ not a required check.**
   holds `design/design`, because `design/` is not in the repository). Pull requests from forks get no
   secrets, so the job cannot run there.
 
+
+## F-120
+
+**Rated games store both players' ratings before and after, written only by `apply_game_result`
+(B1 item 1; SEC-04, NODE-16, NX-07).**
+
+- **Context.** The profile design shows a rating history chart, a rating change per game and a
+  "best win" (opponent rating at the time). The database kept only the current rating per pool.
+- **Options.** (a) Columns written by the finalizer from the values the rating service computed;
+  (b) a separate `rating_history` table; (c) columns written inside `apply_game_result`.
+- **Decision.** (c). Migration `20261118100000_game_rating_snapshots.sql` adds
+  `games.rating_category` (`bullet|blitz|rapid|classical`, CHECK) and
+  `games.{white,black}_rating_{before,after}` (`numeric(7,2)`, like the profile columns). The
+  function, still security definer with the same signature and compare-and-set, fills them in the
+  transaction that writes the profiles: "before" is the stored value the compare-and-set just
+  verified, "after" the value written. `already_applied` and `stale` calls write nothing.
+- **Why.** One writer, one transaction: a snapshot can never disagree with the profile, and the
+  idempotency (`rated_at`) already covers it. The game server needs no change. A history table
+  would duplicate what one game row can carry.
+- **Privileges.** `anon`/`authenticated` lose INSERT/UPDATE/DELETE/TRUNCATE on `games` (no policy
+  ever allowed a write). `service_role` loses table-level INSERT/UPDATE and gets them back per
+  column on every existing column except `rated_at`, `rating_category` and the four snapshots. A
+  later migration that adds a column the server writes must grant it to `service_role`.
+- **Old games.** Glicko-2 depends on each player's RD and volatility at that moment, which were
+  never stored, so old games stay NULL. The UI shows no change for them and the rating chart says
+  history starts with the first game rated after this migration.
+- **Rollout.** Migration first, then the web app (it only reads the columns). Rollback:
+  `GRANT INSERT, UPDATE ON TABLE public.games TO service_role;` and re-create the function from
+  `20261113100000_rating_atomic.sql`. pgTAP `060_game_rating_snapshots.test.sql`.
+
+## F-121
+
+**The profile's rating chart is drawn from the stored snapshots; Peak/Low come from them too
+(B1 item 2; supersedes F-082).**
+
+- **Context.** "Rating over time" (Profile.dc.html) needs a series per pool. F-082 read
+  `profiles.peak_<pool>`, a column no migration ever created, so Peak never showed.
+- **Decision.** `GET /api/profile/[username]/stats` returns `ratingHistory` per pool, built in
+  `lib/server/ratingHistory.ts` from the player's finished games: the rating before the first game
+  with a snapshot (F-120), then the rating after each one, ordered by `ended_at`. The page draws it
+  with the mockup's geometry (`features/profile/ratingChart.ts`): "Peak · Low · ±change over N
+  games", where N is the number of rated games (the mockup counted points). `peakRating` and the
+  `peak_*` reads are removed.
+- **Empty pool.** Without a recorded game the card keeps the grid and says that history is recorded
+  for rated games from now on and earlier games have none (they cannot be recomputed, F-120).
+- **Cost.** No extra query: the stats route already reads the player's finished games; it now also
+  selects the snapshot columns.
+
+## F-122
+
+**"Best win" is the highest opponent rating at the time of a win, per pool, from the snapshots
+(B1 item 3).**
+
+- **Decision.** `lib/server/gameFacts.ts` reads the player's won games that carry a rating snapshot
+  (F-120) and keeps, per pool, the opponent's rating *before* the game. The stats route returns
+  `bestWins` per pool and `facts.bestWin` (the best over all pools), shown as the "Best win · vs N"
+  tile in the mockup's order. The opponent's current rating is not used: it says nothing about the
+  game, and it changes after it.
+- **Old games.** Without a snapshot the opponent's rating at the time is unknown, so those wins are
+  not candidates; the tile is left out until a recorded win exists.
+
+## F-123
+
+**Openings are named by a small built-in ECO table, server-side, from the stored moves; `moves` gets
+an index and loses its browser write privileges (B1 item 4).**
+
+- **Context.** The profile shows each game's opening and an "Openings" table (games, win rate,
+  average accuracy). Games store no PGN (`games.pgn` is never written); the game server stores one
+  `moves` row per ply with the SAN.
+- **Options.** (a) an ECO dependency (e.g. a full 3,000-line database); (b) classify in the game
+  server at finalization and store the name; (c) a small table plus a pure classifier, run in
+  `lib/server` on the stored moves.
+- **Decision.** (c). `lib/chess/openings.data.ts` lists ~90 common lines (ECO, family, name, SAN);
+  `lib/chess/eco.ts` picks the longest line the game follows (check marks ignored) and needs only the
+  first `MAX_BOOK_PLIES` (11) plies. `lib/server/openings.ts` reads those plies for the requested games
+  (`moves.game_id IN (…) AND move_number <= 11`, chunked to stay under PostgREST's 1,000-row cap) and
+  builds the table: most played families first, at most five rows, the rest counted in "Other" (also
+  used for lines outside the table). A failed read gives `openings: null` and the card is left out
+  rather than showing a partial table. The games route adds each game's family as `opening`.
+- **Why.** No new runtime dependency; works for every game already played (moves exist for all of
+  them, unlike a column written at finalization); the table is data and is tested move by move against
+  chess.js, so a typo cannot ship.
+- **Database.** Migration `20261118100100_moves_book_index.sql`: `idx_moves_game_ply (game_id,
+  move_number)` for that read, and `anon`/`authenticated` lose INSERT/UPDATE/DELETE/TRUNCATE on `moves`
+  (no policy ever allowed a write; this keeps the openings server-written even if one were added).
+  pgTAP `061_moves_book_index.test.sql`.
+- **Limits.** Families are coarse by design (the mockup groups by family). Transpositions reach the
+  line they end in only if the move order matches a row.
+
+## F-124
+
+**How a game ended is stored as a code with the result; game length is read from the final FEN
+(B1 item 5).**
+
+- **End reason.** Migration `20261118100200_game_end_reason.sql` adds `games.end_reason` with a CHECK
+  on the server's verdict codes (`checkmate`, `stalemate`, `insufficient_material`,
+  `threefold_repetition`, `fifty_move_rule`, `resignation`, `timeout`, `abandonment`, `aborted`).
+  `server/src/domain/adjudication.js` maps each `REASON` to its code (`endReasonCode`, null for
+  anything else, never free text) and the finalizer writes it in the same guarded `finishIfActive`
+  update as the result, so the outbox re-drive (F-066) replays it too. The web app's
+  stale-game cleanup writes `abandonment`. `service_role` gets column INSERT/UPDATE on it (F-120 made
+  `games` writes column by column); the browser roles get nothing.
+- **Old games.** Backfilled only where certain (`status = 'aborted'` → `aborted`, `result =
+  'abandoned'` → `abandonment`); the rest stay NULL and the "How games end" card shows them as
+  "Not recorded" (a row that appears only when there are any). Aborted games are not counted, like
+  everywhere else on the profile (F12).
+- **Rows.** The card groups codes as the mockup does: Checkmate, Resignation, On time, Stalemate or
+  draw (stalemate, insufficient material, threefold, fifty-move), Abandoned.
+- **Game length.** No new column: the number of moves is read from `final_fen` (or `fen` for rows
+  written before `final_fen`), counted like a score sheet (`lib/chess/fen.ts`). The stats route adds
+  "Average game length" and "Fastest win"; the games route returns `move_count` per game instead of the
+  positions.
+- **Rollout.** Migration, then the game server and web app. pgTAP `062_game_end_reason.test.sql`.
+
+## F-125
+
+**"All" ranks every player by their best pool with at least one rated game; a SQL function gives any
+player's rank; friends carry every pool's rating (B1 item 6).**
+
+- **Context.** The "All" tab ranked by the rapid rating, a player outside the top 50 had no rank, and
+  `/api/friends` returned the rapid rating only, so the lobby showed it whatever time control was picked.
+- **Options for "All".** (a) the highest rating across pools; (b) a games-weighted mean; (c) (a) with a
+  minimum number of rated games per pool.
+- **Decision: (c) with a threshold of 1.** `profiles.rating_all` is a stored generated column: the
+  greatest rating among the pools where `rated_games_<pool> >= 1`, NULL before any rated game.
+  Without the threshold an untouched pool's 1200 default would count (a 1,050 rapid player would rank
+  as 1,200). A higher threshold would hide most players of a small community; Glicko-2's deviation
+  already damps the first games. A weighted mean was rejected because it mixes pools that are not
+  comparable and changes when a player tries a new pool. The rule's constant also lives in
+  `lib/chess/ratingPools.ts` (`MIN_RATED_GAMES_FOR_ALL`), which names the pool the rating comes from.
+- **Counters.** `profiles.rated_games_{bullet,blitz,rapid,classical}` are incremented only by
+  `apply_game_result` (same signature) when it rates a game; backfilled from finished, applied, rated
+  games with the pool read from `time_control` exactly like the server's model. No role can write them
+  directly (the browser roles have no column grant; `service_role` has no UPDATE on profiles, F-086).
+- **Rank.** `public.leaderboard_rank(profile, board)` (STABLE, security invoker, service-role only):
+  1 + players with a higher rating, + players with the same rating and an earlier username, the
+  order every list uses (`rating desc, username asc`, NULLs left out). Both counts are range scans on
+  new `(rating, username)` indexes, one per board (partial on `rating_all IS NOT NULL`).
+  `GET /api/leaderboard/me?field=` returns the verified user's `{ rank, rating, pool }`; the standing
+  card prefers the row's position when the viewer is in the top 50.
+- **API.** `GET /api/leaderboard` defaults to `rating_all`, leaves out players without a rating on the
+  board, and counts only those for `X-Total-Count`. `GET /api/friends` returns all four ratings; the
+  lobby's friend list shows the one of the selected time control's pool.
+- **Database.** Migration `20261118100300_leaderboard_ranking.sql`, pgTAP
+  `063_leaderboard_ranking.test.sql`. Rollout: migration, then the web app.
+
+## F-126
+
+**The board's country chip is a two-letter code derived from `profiles.country` (B1 item 7).**
+
+- **Context.** Game.dc.html shows a mono "IN" chip next to each player's rating; the game API did not
+  return the country, and `profiles.country` is free text ("India"), edited in Settings.
+- **Decision.** `GET /api/games/[id]` embeds `country` for both players (allow-listed in the player
+  DTO), and `lib/chess/countryCode` turns it into the chip: a two-letter value is upper-cased, a few
+  common aliases are mapped (USA, UK, …), and an English country name is looked up in a table built
+  once from `Intl.DisplayNames` (current ISO codes only: DD/UK/YU-style replaced codes are skipped,
+  so "Germany" is DE and "United Kingdom" GB). Unknown text gives no chip rather than a guess.
+- **Why not store a code.** Changing the column to ISO codes would need a data migration of free text
+  and a picker in Settings; the derived chip needs neither and the profile keeps showing the full name
+  (its hero chip, as before).
+
+## F-127
+
+**The public-profile fields the design shows are real columns, validated twice and writable only by
+their owner (B1 item 8).**
+
+- **Fields.** Profile.dc.html and Settings.dc.html show a city, a website, a favourite opening and
+  player, pronouns, a playing style and an experience level. Migration
+  `20261118100400_profile_extra_fields.sql` adds them as nullable columns with CHECK constraints:
+  city 1–60, website `https://` + host, no whitespace, ≤ 200, favourite opening 1–80, favourite player
+  1–60, pronouns `he/him|she/her|they/them`, playing style `aggressive|positional|tactical|balanced`,
+  experience `beginner|improving|club|tournament` (ids stored, labels in `lib/profile/fields.ts`).
+  An empty string is refused: "not set" is NULL.
+- **Validation at the API.** `schemas.profilePatch` (zod) applies the same limits and lists from
+  `lib/profile/fields.ts`; the website must parse as a URL with the `https:` protocol. A bad value is a
+  400 and nothing is written; the CHECKs back it up for any other writer.
+- **Privileges (F-017/F-086 pattern).** `authenticated` gets UPDATE on exactly these seven columns,
+  limited to its own row by the `profiles_update` policy; `PATCH /api/profile/me` writes them through
+  the caller's session client. `01_profiles_rls` now pins the exact set of eleven user-writable columns.
+- **Display.** Profile hero: "@user · pronouns" and the chips "Country, City", favourite opening,
+  playing style. About card: the mockup's six facts ("Not set" when empty) plus the website as a
+  `rel="nofollow noopener noreferrer ugc"` link, only when it is a valid https URL. The About card no
+  longer repeats games/record/win rate (the hero and the Stats tab show them). Settings: the mockup's
+  text fields, then the bio, then segmented choices for pronouns, playing style and experience; the
+  live preview shows the same chips and pronouns.
+- **Not done.** The design's visibility toggles (show country, rating history, recent games, friends)
+  are privacy settings, not profile fields; they stay out until they are enforced server-side.
+- pgTAP `064_profile_extra_fields.test.sql`.
+
+## F-160
+
+**The profile's "N in a row" and "Top N" achievements come from real data (stacking follow-up a).**
+
+- **Context.** Profile.dc.html's Achievements card shows four badges: First win (♞), "4 in a row" /
+  "Best win streak" (♛), "30 games" / "Played 30 games" (♜) and "Top 15" / "Blitz leaderboard" (♚).
+  B1 shipped First win and the games milestone, plus a "N wins" milestone the mockup does not have,
+  because the streak and the rank were not on the Overview.
+- **Decision.** "N in a row" is the longest win streak the stats route already computes from the
+  finished games (`facts.longestWinStreak`, oldest first, aborted games skipped); it is earned from 2
+  (a single win is "First win"). "Top N" is the profile's place on the board of its best pool: the
+  pool its "All" rating comes from (`allRatingPool`, F-125), ranked by `public.leaderboard_rank`
+  through the service-role client; the stats route returns it as `standing: { pool, rank }` (null
+  without a rated game, without a rank, or when the read fails). It is earned while the place is on
+  the leaderboard's visible list (rank ≤ 50). The "N wins" badge is dropped: it is not in the design.
+- **Loading.** The Overview now fetches the stats (once per profile, shared with the Stats tab), so
+  the two stats-derived badges appear when that read returns; a failed read leaves them out (the
+  Stats tab still shows its error and Retry).
+- **Not a client value.** The rank is read on the server from the database for the profile in the
+  URL; nothing the browser sends feeds it (NODE-10).
+- Tests: `model.test.ts` (badges, thresholds), `api/profile.test.ts` (standing from
+  `leaderboard_rank` on the best pool; null cases), `ProfilePage.test.tsx` (Overview shows them).
+
+## F-130
+
+**Spectator counts live in Redis with a heartbeat; the lobby reads them over its socket (LIVE-1).**
+
+- **Context.** Game.dc.html shows "3 watching" under the title and Main.dc.html shows "N watching" on every
+  live game. `games.spectator_count` was never written, so the redesign left both unwired. With several
+  replicas (F-059) a count kept in process memory would show each replica's share only.
+- **Store.** Per game a sorted set `{spec}:game:<id>`, member `<userId>:<socketId>`, score = the time the
+  member lapses; plus `{spec}:games`, the games that may have spectators. Four Lua scripts (join, leave,
+  prune, refresh) so a join, a leave and a prune never interleave. The count is the number of distinct
+  viewers (two tabs count once); players are never members.
+- **Crash safety: heartbeat, not a per-key TTL.** Each instance remembers only its own watching sockets and
+  moves their scores forward every 20 s (`SPECTATOR_HEARTBEAT_MS`); a member not refreshed for 60 s
+  (`SPECTATOR_TTL_MS`) has lapsed. The same heartbeat prunes every listed game and announces any drop, so a
+  crashed replica's viewers disappear within ~80 s without any replica knowing which one died. A live
+  watcher pruned during a long pause is put back by its own heartbeat. The set key itself expires after two
+  TTLs of silence.
+- **Protocol.** A non-player `join_game` (or `spectate_game`) on an active game adds the socket;
+  `game_state_sync` carries `spectators`; every change is broadcast as `spectators_changed { game_id, count }`
+  to `game_<id>`, which the Socket.IO Redis adapter delivers on every replica. New client events:
+  `leave_game` (the game page unmounts; it only affects a watching socket, never a player's links or rooms)
+  and `spectator_counts { game_ids ≤ 20 }`, acked `{ ok, counts }`. A disconnect stops every watch.
+- **Lobby: read over the socket, not in `/api/games/live`.** Options: (a) the Next route calls a new
+  authenticated game-server endpoint (needs a server-side game-server URL, a shared secret or the user's
+  access token, timeouts, and a second service on the lobby's critical path); (b) the Next route reads
+  Redis (the web app only has Upstash REST for rate limits, F-046, not the game server's Redis); (c) the
+  browser, which already holds an authenticated socket to the game server, asks for the counts of the
+  games it was just given. (c) adds no secret, no env var and no server-to-server call, and a failure only
+  hides the count. Chosen: (c). `/api/games/live` is unchanged; `useLiveGames` merges the counts.
+- **Failure policy.** The count is cosmetic: a failed count is logged and the board still loads (an
+  exception to F-042's "errors propagate", which is about game state). A failed lobby read shows no count;
+  nothing is ever made up.
+- **Not done.** `games.spectator_count` stays unused (not dropped: other readers may exist). Counts for a
+  private game can be read by anyone who knows its UUID; the number is not sensitive and ids are not
+  guessable.
+- **Proof.** `domain/spectators.test.js`; `repositories/spectators.contract.test.js` (Redis mock and real
+  Redis: shared add, leave, lapse and prune, refresh never resurrects); `services/spectatorService.test.js`
+  (two services over one store: shared count, second tab, crashed instance, re-add after a pause);
+  `integration/spectatorsTwoInstances.test.js` (two full instances over one real Redis: viewers on both,
+  players see every change, a killed instance's viewer is pruned by the survivor); socket, schema and
+  frontend tests.
+
+## F-131
+
+**Friend "Away": each tab reports idleness in its presence payload (LIVE-2).**
+
+- **Context.** Profile.dc.html and Main.dc.html list friends as Online (green), Away (amber) or Offline
+  (grey); presence (F-080) only knew present or not.
+- **Decision.** The existing Supabase presence channel (`gambit-online-users`, keyed by profile id)
+  carries a `status` in each tab's payload: `online`, or `away` after `AWAY_AFTER_MS` (5 minutes) with no
+  pointer, key, wheel or touch input. A hidden tab gets no input, so it goes away on the same timer;
+  becoming visible counts as input. A change re-tracks the payload on the open channel (no re-subscribe).
+  A user is Away only when every tab says so; one active tab is Online; a tab of an older client without
+  a status counts as Online. `PresenceProvider` exposes `awayUserIds` next to `onlineUserIds` (still every
+  present user, so the online counts do not change).
+- **Trust.** Idleness is the client's own report about itself and only changes a label; nothing is
+  authorised by it (identity is still the presence key the provider tracks for the signed-in profile).
+- **UI.** Lobby: Online, then Away, then Offline; Away friends can still be challenged (Main.dc.html
+  enables Challenge for every status but Offline). Profile Overview: dot and label per status.
+- **Not done.** The live game seat's "online" flag keeps using presence only (the design has no Away there).
+- **Proof.** `lib/presence/presenceStatus.test.ts`, `components/useIdleStatus.test.tsx`,
+  `characterization/PresenceProvider.test.tsx` (re-track after idle and on input), lobby and profile
+  page tests.
+
+## F-132
+
+**The lobby's rating range is the matchmaker's own window, pushed when it widens (LIVE-3).**
+
+- **Context.** Main.dc.html shows "rating range 925 to 1125" while searching; the redesign left it out
+  because nothing computed it. It must be the range the matchmaker would really use, not a guess.
+- **Decision.** A pure `searchWindow(entry, waitedSec)` in `domain/matchmaking/pairing.js`, built from the
+  same constants `isRatingCompatible` uses: an established player accepts rating ± `getSearchRadius(wait)`
+  (floored at 0); once the radius is unlimited the window is open (`{ min: null, max: null }`, shown as
+  "any rating"); a provisional player accepts established opponents in the provisional band (800 to 1400).
+  The server sends it in `queue_joined.search_window`, and the instance that queued the player emits
+  `search_window` to that socket on its 1 s pass whenever it changes (a handful of times per search, as
+  the radius steps up). The client never computes it: no copy of the rules in the browser.
+- **Honest limits (documented, not hidden).** The window is the player's own side of the rule: an opponent
+  who has waited longer may accept them from further away, and a provisional player also meets any other
+  provisional player. The text says what this player accepts, which is what the mockup's line means.
+- **Multi-instance.** Each instance only tells the players it queued (`local`); the queue entry, and so
+  `joined_at` and the rating, are the ones in Redis. A player re-queued on another instance after a
+  reconnect gets a fresh `queue_joined` from it.
+- **Proof.** `domain/pairing.test.js` (every radius step, floor, provisional, agreement with
+  `isRatingCompatible`), `services/matchmakingService.test.js` (sent once per step, to the right socket,
+  stops after leaving), lobby hook and page tests. `queue_joined` expectations gained the field.
+
+## F-133
+
+**The resign dialog's "about N rating points" is a socket ack from the real Glicko-2 service (LIVE-4).**
+
+- **Context.** Game.dc.html's resign dialog says "You will lose this game and about 7 rating points." The
+  redesign said only "and rating points" because no figure was computed anywhere.
+- **Decision.** A socket event `rating_estimate { game_id }`, acked `{ ok, rated: false }` or
+  `{ ok, rated: true, points }`. The game server reads the live game from Redis, refuses anyone who is not
+  a player of an active game (`playerRejection`: `not_a_player`, `game_not_active`, `game_not_found`), and
+  for a rated game runs `ratingService.estimate`: the same `findPair` + `computeRatings` (Glicko-2, ±50
+  cap, floor 100) that `processGameEnd` applies, from the profiles as stored, with the opponent winning.
+  Nothing is written. Missing profiles answer `estimate_unavailable`, never a guess. The asking player is
+  the connection's verified user; a user id in the payload is stripped by the schema.
+- **Why a socket ack, not an HTTP route.** The game state (who plays, whether it is rated, the time
+  control) lives in the game server's Redis; the web app would have to re-derive it from the database row.
+- **Client.** `useResignEstimate` asks each time the dialog opens for a player. Text: the figure when it
+  has arrived ("about 1 rating point" in the singular); "and rating points" while it is on its way or if
+  the server could not say; "You will lose this game." for an unrated game (by the game row, or by the
+  server's `rated: false`). The mockup has no separate unrated wording; this keeps the redesign's.
+- **Rate limit.** The general `socketEvent` rule (60 per 10 s); one ask per dialog opening.
+- **Proof.** `services/ratingService.test.js` (estimate equals what `processGameEnd` then applies, nothing
+  written), `services/ratingEstimateService.test.js` (players only, unrated, missing profiles, colour),
+  schema and handler tests, `useResignEstimate.test.ts`, `ConfirmDialogs` and game page tests.
+
+## F-134
+
+**`/analysis?game=<id>`: a finished game's moves and stored review; private games for players only (LIVE-5).**
+
+- **Context.** The analysis page could not open a game ("analysis accuracies (no game id)"). The engine
+  stores `white_accuracy`, `black_accuracy` and per-move classifications on the `games` row after a game
+  (F-049); `games.pgn` is never written.
+- **Route.** `GET /api/games/[id]/analysis` (NX-07 order): `requireUser`, the id must be a UUID (else 404,
+  nothing read), then `lib/server/gameAnalysis.loadGameAnalysis` on the admin client:
+  - visibility: a player always; anyone else only when the game has no `game_invites` row (a private
+    game, F-018). A private game is answered 404 to a non-player, so its existence is not revealed; a
+    failing invite check answers 500 (fail closed);
+  - only `completed` games: a game in play is 409, so the page cannot be used for engine help mid-game;
+  - moves: from the stored review when there is one (complete: the engine reviewed the server's own move
+    log), else from the `moves` table ordered by `move_number`; returned as PGN movetext;
+  - DTO allow-list: `id`, `pgn`, and per side `name`, `accuracy`, and the reviewed plies'
+    `ply/san/classification/accuracy`. No ids, tokens or other columns (NX-04).
+- **Page.** `app/analysis/page.tsx` passes its `searchParams` to a client `AnalysisRoute`, which reads a
+  single `game` value; `useGameAnalysis` fetches it, puts its moves on the board (cursor on the last move,
+  every existing navigation works) and the Analysis tab shows a "Game review" block above the engine:
+  each side's name, accuracy and classification counts, or "not reviewed yet".
+- **Design note.** Analysis.dc.html has no accuracy block (its board is always a free board). The block is
+  built only from that page's own vocabulary (panel heading like "Stockfish 16", the FEN/engine well
+  surface, mono figures in the accent colour) and appears only when a game is opened, so the free-board
+  page is pixel-identical to before.
+- **Not done.** Nothing in the app links to `/analysis?game=<id>` yet (the result page keeps its own
+  review); adding links is a UI decision for the page owners.
+- **Proof.** `api/gameAnalysis.test.ts` (401, malformed id, public reviewed and unreviewed games, private
+  game for a stranger and for a player, fail-closed invite check, game in play, not found, DB error,
+  DTO shape) and `features/analysis/gameReview.test.tsx` (moves on the board, accuracies, error, no fetch
+  without `?game=`).
+
+## F-161
+
+**Friends' "Away" comes from presence everywhere a friend's status is shown (stacking follow-up b).**
+
+- **Context.** Parity fixes (F-104) gave the profile Overview's Friends card an optional `awayIds` prop
+  and a `friendStatus(id, onlineIds, awayIds?)` helper, left empty until presence could tell idleness.
+  B2 (F-131) made every tab report `online`/`away` and PresenceProvider expose `awayUserIds`, and wired
+  the lobby friend list and the Overview card through `presenceStatusOf(id, { present, away })`.
+- **Decision.** When B2 was stacked on the parity fixes the two met in the same files. The stack keeps
+  B2's single model (PresenceProvider sets → `presenceStatusOf` → `PRESENCE_LABELS`) and joins it with
+  the parity fixes' guest presence (a signed-out viewer listens to the channel without joining it, so
+  `onlineCount` may be 0 for a guest, F-104). The F-104 slot is therefore fed: the Overview card takes
+  the presence sets, and the now-unused profile `friendStatus` helper is removed; its cases move to the
+  presence tests unchanged.
+- **Where a status shows.** Lobby friend list (Online · Away · Offline, Away challengeable) and the
+  profile Overview's Friends card (green, amber, grey dot). The profile Friends tab shows names and
+  ratings only (Profile.dc.html), and the hero's "Online" pill marks any present user, away or not
+  (the mockup has no away hero state).
+- Tests: `ProfilePage.test.tsx` ("the Overview friends card shows Online, Away and Offline"),
+  `OverviewFriends.test.tsx` and `lobbyModel.test.ts` (presence sets instead of id sets),
+  `presenceStatus.test.ts` (the former `friendStatus` cases).
+
+## F-162
+
+**Finished games link to the analysis board (stacking follow-up c).**
+
+- **Context.** B2 made `/analysis?game=<id>` open a finished game with its stored review (F-134) but
+  left it unlinked. Profile.dc.html's Games rows have a "Review" button whose link is
+  `Analysis.dc.html`; the app sent it to `/game/<id>` (the live game page, which for a finished game
+  redirects to the result review).
+- **Decision.** `features/analysis/links.analysisGameHref(id)` builds `/analysis?game=<id>` (id
+  URI-encoded, F12). The profile Games row's Review uses it for a `completed` game; an aborted game
+  (no moves to analyse; the analysis route answers 409 for anything not completed) keeps `/game/<id>`.
+  The result page (no mockup; inferred from Game.dc.html) gets an outline "Open in analysis" button
+  above "Back to lobby", from the same button vocabulary. Game.dc.html's game-over card has only
+  Rematch and New game, so the game page gets no new link. The Overview's Recent games rows have no
+  Review affordance in the mockup and stay as they are.
+- Tests: `ProfilePage.test.tsx` (Review → `/analysis?game=g-row`, was `/game/g-row`; aborted row keeps
+  `/game/<id>`), `GameResultPage.test.tsx` ("Open in analysis"), `features/analysis/links.test.ts`.
+
+## F-140
+
+**Preferences live in `public.user_preferences`; the browser copy is uploaded once.** (Track B3,
+item 1; SEC-03, SEC-08, NX-07.)
+
+- **Context.** Settings.dc.html shows play preferences (Board & pieces, Gameplay), Notifications,
+  Privacy and the Account switches. The play preferences lived only in localStorage behind the
+  `SettingsStore` port; the rest had no storage at all.
+- **Options.** (a) columns on `profiles` (world-readable; would need column-level SELECT revokes on a
+  table everyone reads); (b) one JSON blob per user; (c) a table keyed by user id with typed
+  columns for what servers enforce and one `play` JSON object for the client-only board settings.
+- **Decision.** (c), migration `20261118300000_user_preferences.sql`. RLS on; policies select /
+  insert / update own row only (`(select auth.uid()) = user_id`), no DELETE policy; `authenticated`
+  gets SELECT, INSERT and UPDATE on the preference columns only (never `user_id` on UPDATE, never the
+  timestamps); `service_role` gets SELECT only (the game server and the web app's privacy filters
+  read, nobody but the owner writes). `challenge_policy` is a CHECK-ed enum; `play` must be an object
+  of at most 4 KB and is normalised with `parseSettings` before it is stored. pgTAP:
+  `supabase/tests/080_user_preferences.test.sql` (25 assertions).
+- **Writes** go through `PATCH /api/settings` on the caller's session client (as the profile edits
+  do, F-086): UPDATE first, INSERT when there is no row, one retry of the UPDATE when a concurrent
+  first save wins the INSERT. Not an upsert: PostgREST's `DO UPDATE` would need UPDATE on `user_id`.
+- **Client.** The `SettingsStore` port is kept; `load()` may now return a promise and `save()`
+  rejects on failure. `createAccountSettingsStore` reads `/api/settings`; signed out (401) it falls
+  back to localStorage as before. When a signed-in user has no row yet (`stored: false`), the
+  browser's play preferences are PATCHed once and then removed from localStorage; a failed upload
+  keeps them for the next load. The provider reloads on SIGNED_IN / SIGNED_OUT / USER_UPDATED and
+  keeps the old object when the copy did not change, so an open draft survives a token refresh.
+- **Fail closed.** The provider exposes `status`; privacy behaviour that runs in the browser (not
+  announcing presence) waits for `ready` and stays off on `error`.
+
+## F-141
+
+**What each Notifications / Privacy switch does, and where it is enforced.**
+
+| Switch | Effect | Enforced in |
+|---|---|---|
+| Challenges | the bell row for an incoming challenge (the live challenge toast is kept: it is how a challenge is accepted) and the desktop alert | game server `socialService` via `preferencesService.notify`; browser `useChallengeBanner` |
+| Friend requests | the `friend_request` bell row (new: nothing created one before) | `POST /api/friends/request` → `notifyFriendRequest` |
+| Game results | a `game_result` bell row per player ("You won" / "You lost" / "Draw", time control, rating change); only the call that finished the row sends it, so an outbox re-drive cannot duplicate it | game server `gameResultEffects` |
+| Your turn (daily games) | a `your_turn` bell row for the player to move after each move in a game with ≥ 1440 minutes on the clock | game server `moveRecorder` |
+| Browser notifications | asks the browser for permission when switched on; then a desktop notification for an incoming challenge while the tab is hidden (in the foreground the in-app toast shows) | browser only (`lib/browserNotifications`) |
+| Show when I am online | the user is not tracked in the shared presence channel (presence is self-announced, so not announcing is what hides the badge) | `PresenceProvider`; untracks live when switched off |
+| Who can challenge me | `nobody` → `challenges_closed`; `friends` → `friends_only` unless an accepted friendship exists; refused challenges are neither stored nor relayed | game server `socialService.requestChallenge` |
+| Show on leaderboard | left out of the leaderboard list and its count | view `public.leaderboard_profiles` (service_role only) read by `GET /api/leaderboard` |
+| Allow spectators | a non-player is refused `join_game` / `spectate_game` for an active game (`spectating_off`, the game page returns to the lobby); the game is left out of `GET /api/games/live` | game server `gameService`; web app `listLiveGames` |
+
+- **Fail closed.** Privacy checks that cannot read the preferences refuse (`preferences_unavailable`
+  for a challenge, `spectating_off` for a spectator, an empty live list). A notification whose
+  switch cannot be read is not sent.
+- **Not covered.** Finished games stay public history (`games` is world-readable under RLS since the
+  initial schema): "Allow spectators" guards the live room and the live list, not the archive.
+- **Defaults.** Without a provider (isolated components) the defaults are `ready`; in the app the
+  provider starts `loading`.
+
+## F-142
+
+**Weekly digest, "Appear in search" and sign-in e-mails are stored but have nothing to drive yet.**
+
+- **Context.** The brief: a shown preference with no feature behind it gets the minimal real
+  behaviour or an ADR. Three switches have no feature in the app today:
+  - *Weekly email digest*: the app sends no e-mail of its own (Supabase Auth sends only auth mail);
+    a digest needs a mail provider, a scheduler and a template.
+  - *Appear in search*: there is no player search. Usernames are looked up only exactly (profile
+    URLs, "Add friend" on a profile); hiding those lookups would break adding a friend from their
+    profile, which is not what the switch says.
+  - *Email me on new sign-ins*: needs device recognition and a mailer; Supabase Auth has no
+    "new sign-in" notification.
+- **Decision.** The three are real, stored, server-side preferences (columns `notify_email_digest`,
+  `appear_in_search`, `email_on_new_sign_in`) shown and saved exactly as the mockup has them, so the
+  feature that later sends a digest, adds search or sends sign-in mail reads the user's existing
+  choice. Nothing reads them today. Revisit with the first of those features; the search feature
+  must filter on `appear_in_search` server-side (lib/server, like the leaderboard view).
+
+## F-143
+
+**Change e-mail: `updateUser({ email })` on the session client, a token-hash confirm route, and a
+rate limit that fails closed.** (Track B3, item 2; NX-07, SEC-09, NODE-12.)
+
+- **Context.** Settings.dc.html shows the Account e-mail as an editable field ("Used for sign-in and
+  account recovery."). Until now it was read-only.
+- **Decision.**
+  - `POST /api/account/email` (body `{ email }`, trimmed, lower-cased, ≤ 254, `z.email()`):
+    `requireFreshUser()` → strict rate limit → `auth.updateUser({ email }, { emailRedirectTo })` on
+    the caller's **session** client (never the admin API, which would skip confirmation). The
+    current address is refused (400). Supabase errors map to fixed messages (409 exists, 429 mail
+    limit, 400 invalid, else 500, logged without the address).
+  - Supabase mails the link(s) per the project's settings (one to the new address; one to the
+    current address too with *Secure email change*). Nothing changes until they are followed.
+  - `GET /auth/confirm?token_hash&type=email_change&next`: `verifyOtp({ type: 'email_change',
+    token_hash })` on a response-cookie client, then a redirect to `next` (same-site paths only, S6)
+    with `?email=confirmed`, or `?email=link_invalid`. Token-hash rather than the PKCE `?code=` link:
+    the PKCE verifier lives in the cookie of the browser that asked, so a link opened from another
+    device or mail client would fail. Only `email_change` is accepted.
+  - UI: the field shows the pending address ("Confirmation sent to …") from Supabase's `new_email`
+    (so it survives a reload), the error when refused, and the link result when the user comes back.
+    The Account card's Save sends the e-mail first, then the switches; a refused e-mail saves nothing.
+  - Rate limit `changeEmail` 5 / user / hour through `enforceStrictRateLimit`: unlike the other
+    limits (which fail open, RATE-LIMITS ADR), a store error refuses with 503, and so does a missing
+    store in production; development without Upstash still works.
+- **Templates** and redirect URLs: DEPLOY.md §1b-2.
+- **When 2FA is on** the change additionally needs an AAL2 session (F-144).
+
+## F-144
+
+**Two-factor: Supabase TOTP enrolled in the browser; AAL2 enforced by the server on account changes
+and by the app at sign-in.** (Track B3, item 3; NX-07, NX-10, SEC-09.)
+
+- **Context.** Settings.dc.html: Account → "Two-factor authentication — Ask for a code when you sign
+  in", and a "6-digit code" box in the sign-in preview. Supabase Auth's MFA API (enrol, challenge,
+  verify, unenrol, assurance level) is a client API on the user's own session.
+- **Decision.**
+  - *Enrol* (`lib/mfa.ts`): `mfa.enroll({ factorType: 'totp', issuer: 'Gambit' })` → dialog with
+    the QR code (Supabase's SVG data URL) and the secret → `challengeAndVerify` with the code. An
+    abandoned enrolment is unenrolled on Cancel and any stale unverified factor is removed before a
+    new one. The switch shows the real factor state (it is not part of the Save draft).
+  - *Turn off*: always asks for a code first (proves the factor and raises the session to AAL2,
+    which Supabase requires to remove a verified factor), then `unenroll` and a session refresh.
+  - *Server*: `requireFreshUser()` (every account-changing route) now also reads the factors of the
+    user Supabase Auth returns; with a verified factor the token's `aal` claim must be `aal2`, else
+    403 `mfa_required`. Covered: profile edits, settings, change e-mail (F-143), delete account
+    (F-145).
+  - *Sign-in*: after `signInWithPassword` the login page checks
+    `getAuthenticatorAssuranceLevel()`; `aal1` → `aal2` shows a code step and only a verified code
+    continues. `SecondFactorGate` (layout) sends an AAL1 session with a factor (e.g. after Google)
+    from any page to `/login?mfa=1`. Both are optimistic, like the proxy (NX-09).
+- **Residual risk (accepted, revisit).** Read-only route handlers use `requireUser()` (verified
+  claims, no network call) and do not look at factors, so a stolen password alone could read the
+  data those routes return until AAL2 is required everywhere. Doing that per request needs either a
+  `getUser()` round trip or a Custom Access Token Hook that adds a "has verified factor" claim; the
+  hook is the planned follow-up (DEPLOY.md would gain one dashboard step).
+- **Operations.** MFA (TOTP) must be enabled in the Supabase project: DEPLOY.md §1b-3.
+
+## F-145
+
+**Delete account: re-authenticate, ban, remove the data in one SQL transaction (finished games kept
+with the player's side set to NULL), then delete the auth user.** (Track B3, item 4; SEC-03,
+SEC-04, SEC-01, NODE-12.)
+
+- **Context.** Settings.dc.html's Account card ends with a red "Delete account" zone. `games`
+  references `profiles` three times (`white_id`, `black_id`, `winner_id`) and `messages.user_id`
+  once, all without an ON DELETE action, so a profile with games could not be deleted at all;
+  `profiles.id` references `auth.users`, so the auth user cannot go first either.
+- **Options for the games.** (a) delete them (removes the opponents' history and their rating
+  context); (b) a shared "deleted player" tombstone profile (needs a fake `auth.users` row, because
+  `profiles.id` references it, and would aggregate strangers' games under one name); (c) set the
+  deleted player's side to NULL and keep `result` (which already says who won).
+- **Decision.** (c), in `public.delete_account(uuid)` (migration `20261118300100`, SECURITY DEFINER,
+  `search_path=''`, EXECUTE for `service_role` only): locks the profile; refuses with SQLSTATE 55000
+  `active_game` while the user plays a live game (no game loses a player mid-way); deletes the
+  user's never-started private invites (cascades their moves, chat, invite token), their chat lines,
+  friendships, their notifications and other users' notifications that name them, their
+  preferences and the profile; nulls their side and `winner_id` in every other game. One
+  transaction: all or nothing. The UI already shows a missing opponent as "Unknown".
+- **The route** `POST /api/account/delete` (body `{ confirmUsername, password? }`):
+  `requireFreshUser()` (AAL2 when two-factor is on, F-144) → strict rate limit 5/user/hour (fails
+  closed, F-143) → the username typed exactly (case-sensitive) → re-authentication: the password
+  for accounts that have one (checked on a throwaway client with no session storage, then signed
+  out), else a sign-in less than 10 minutes old (the token's `amr` timestamp) → **ban** the auth
+  user (`ban_duration`) so nobody can sign in or refresh while data goes → `delete_account` (on
+  failure: unban, 409/500) → avatar files in `avatars/<id>/` (best effort) → `auth.admin.deleteUser`
+  (on failure: 500 `auth_delete_failed`, the user stays banned and holds no data) → session cookies
+  cleared. Logs carry `ref <12 hex of sha256(user id)>` only.
+- **Why not delete `auth.users` inside the SQL function.** The brief asks for the Auth admin API,
+  which also revokes sessions and identities the way Supabase Auth expects; the ban closes the gap
+  between the transaction and that call.
+- **Guard.** pgTAP 081 fails when any foreign key to `profiles` neither cascades nor is one of the
+  four handled columns, so a table added later (e.g. by another track) must be added to the function
+  before it ships.
+
+## F-146
+
+**`premoves` and `allow_takebacks` are typed `user_preferences` columns (default off), in the
+settings DTO as `gameplay: { premoves, allowTakebacks }`.**
+
+- **Context.** The game-actions track adds the Gameplay rows "Premoves" and "Allow takeback
+  requests" as browser preferences. Takeback requests and premoves involve the other player, so
+  the game server must read the player's choice (NODE-11: it cannot trust a client's claim).
+- **Decision.** Migration `20261118300200_user_preferences_gameplay.sql` adds both columns with the
+  same privileges as the other preferences (owner insert/update under RLS, `service_role` SELECT
+  only); pgTAP 082. `PATCH /api/settings` accepts `gameplay`, `GET` returns it, and the game
+  server's `preferencesOf` / `PREFERENCE_COLUMNS` already read them (nothing enforces them yet).
+  When that track's rows land, they save through `saveAccount` (section `gameplay`) instead of
+  the `play` blob.
+
+## F-147
+
+**Piece sets: Gambit (SVG artwork), Classic and Line art (the mockup's Unicode glyphs drawn in SVG
+with the bundled Noto Sans Symbols 2), selected in Settings and applied through a piece-set
+context.** (Track B3, item 5; SOLID-01.)
+
+- **Context.** Settings.dc.html's "Board & pieces" has "Piece set: Gambit / Classic / Line art".
+  Its `pieceImg()` has path artwork only for Gambit (already the app's `Piece`). Classic and Line
+  art have no paths: the mockup renders them as Unicode chess glyphs in `Noto Sans Symbols 2` at
+  26px, Classic filled (♚…, white `#FFF9EC` with a 1px `#1B1512` text-shadow outline, black
+  `#1B1512`), Line art outlined (♔…, white `#1B1512`, black `#5A3A1E`).
+- **Options.** (a) ship only Gambit (the one with path artwork) and drop the row; (b) draw new SVG
+  paths for the other two (invented artwork, not the design); (c) render exactly the mockup's
+  artwork, the glyphs, as SVG `<text>` in the same 45×45 piece box.
+- **Decision.** (c): the mockup does carry artwork for all three, it is just glyph-based, and the
+  font is already bundled (`font-symbols`). `components/chess/Piece.tsx` draws the set the nearest
+  `PieceSetProvider` names (`components/chess/pieceSets.tsx`, default Gambit); the settings provider
+  supplies the saved `pieceSet` app-wide (every Board and the promotion picker), the Settings
+  preview supplies the draft. Colours are the existing `piece-glyph-*` tokens; the Classic outline is
+  a stroke painted behind the fill; the glyph size (30.4 units) reproduces 26px in the mockup's
+  44.75px preview square at the board's 86% piece size. `pieceSet` is part of the play preferences
+  (`parseSettings`), so it is stored on the server with them (F-140).
+
+## F-163
+
+**The leaderboard list, its count and every rank agree on who is listed (stacking follow-up d).**
+
+- **Context.** B1 (F-125) added `profiles.rating_all`, the per-pool `rated_games_*` counters and
+  `public.leaderboard_rank()`, all over `public.profiles`. B3 (F-140) made the list read
+  `public.leaderboard_profiles`, a view that leaves out players who turned "Show on leaderboard" off,
+  but the view had none of B1's columns, and the rank function still counted hidden players: an
+  opted-out player kept a rank (shown on the leaderboard's "Your standing" and the profile's "Top N")
+  and pushed everyone below them down a place.
+- **Decision.** Migration `20261118300300_leaderboard_opt_out_ranking.sql`:
+  1. `leaderboard_profiles` gains `rating_all` and `rated_games_{bullet,blitz,rapid,classical}`
+     (appended, so `CREATE OR REPLACE VIEW` keeps the existing columns; grants re-stated:
+     service_role SELECT only). The web app's list and its `X-Total-Count` read the view (B3's
+     intent, kept when B3 was stacked on B1: `lib/server/leaderboard.ts` `LEADERBOARD_SOURCE`).
+  2. `leaderboard_rank` reads the player and counts the players ahead in the view. A player not in
+     it (opted out, or unknown) gets NULL. Same signature, STABLE, SECURITY INVOKER, service_role
+     only.
+- **What an opted-out player sees.** The leaderboard does not list them; "Your standing" shows the
+  design's no-rank state ("—") with their rating; their profile earns no "Top N" (F-160). The
+  Settings privacy preview now asks the server for the rank (`GET /api/leaderboard/me`, any place,
+  not only the top 50) and shows "#N · rating" or, without a rank, "Listed · rating"; with the
+  switch off it shows "Not listed" as before.
+- **Rollout.** Apply the migration before the web app of this stack (the list selects the new view
+  columns). Rollback: drop and re-create the view from `20261118300000` (columns cannot be dropped by
+  CREATE OR REPLACE), re-grant, and re-create `leaderboard_rank` from `20261118100300`.
+- Tests: pgTAP `083_leaderboard_opt_out_ranking` (view columns incl. everything the list selects,
+  grants, opted-out player neither listed nor ranked nor counted, opting back in, rank = list place);
+  `accountTabs.test.tsx` (preview rank from `/api/leaderboard/me`, was the top-50 list; beyond 50; no
+  rank); `api/misc.test.ts` (list and count read `leaderboard_profiles`).
+
+## F-164
+
+**`delete_account` still covers every user reference once B1, B2 and B4 are stacked (follow-up e).**
+
+- **Check.** On the stacked schema (all migrations replayed in order on a scratch Postgres 17) the only
+  references to `public.profiles` are the ones F-145 handles: `games.white_id/black_id/winner_id`
+  (nulled), `messages.user_id` (deleted), and the cascading `friendships`, `notifications`,
+  `user_preferences`. B1 added columns, a view and functions but no new reference: the rating
+  snapshots (`white/black_rating_before/after`, `rating_category`, `rated_at`), `end_reason`, the
+  per-pool counters and `rating_all` live on `games`/`profiles` rows; `leaderboard_profiles` and
+  `leaderboard_rank` read `profiles`, so a deleted profile simply leaves them. B2 and B4 keep their
+  state in Redis (spectators, presence, draw/takeback/premove requests) and add no tables. The
+  function needed no change.
+- **Decision.** The kept game keeps its snapshot and end reason (the opponent's history and rating
+  chart need them; the deleted side is anonymised to NULL, so the numbers name nobody). pgTAP 081 now
+  covers B1's data in its fixtures (a rated game with snapshot and end reason, per-pool counters and
+  profile fields) and checks that the deleted player leaves the leaderboard view and ranks while the
+  opponent moves up. A second guard lists every `uuid` column of every public table: a user id
+  stored without a foreign key (which the FK guard cannot see) fails the test until it is listed and
+  handled by `delete_account`.
+- pgTAP `081_delete_account` (22 → 28 assertions; no assertion removed).
+
+## F-168
+
+**B3's account code in the root layout follows the landing's first-paint rules (F-111).**
+
+- **Context.** The landing track (F-111) loads supabase-js on first use (`lib/supabase/lazyClient`),
+  skips `/api/profile/me` when the browser holds no session (a guest's 401 is logged by browsers on
+  every public page), and opens no guest presence socket on `/`. B3, built before it, put three
+  pieces in the root layout that broke those rules once stacked: the settings provider's auth
+  watcher (`authChanges.ts`) and the two-factor gate (`SecondFactorGate`) imported the eager
+  client, and the account settings store asked `/api/settings` on every page, guests included.
+- **Decision.**
+  - `subscribeToAuthChanges` and `SecondFactorGate` use `loadBrowserClient()` (the gate was changed
+    while resolving the B3-3 rebase; the watcher in this commit). The watcher can be stopped before
+    the client has loaded.
+  - The account store takes `hasSession`; the provider passes `lib/supabase/session.hasBrowserSession`
+    (moved out of ProfileProvider, which now imports it). Without a session the store uses the
+    browser copy and the defaults and sends no request; a failing check counts as no session.
+  - PresenceProvider (resolved during the rebase): lazy client and no guest socket on `/` (F-111),
+    the tab's idle status (F-131), and the "Show when I am online" gate (F-140) together.
+- Tests: `accountStore.test.ts` (no request without a session), `authChanges.test.ts` (lazy, never
+  the eager client), `HomeSettingsPages.test.tsx` (its client double has a session),
+  `presencePrivacy.test.tsx` and `PresenceProvider.test.tsx` (wait for the lazy client).
+
+## F-150
+
+**Draw offers are approved: the owner kept the "Draw offers approved" line in the brief (DRAW-OFFER).**
+
+- **Context.** `design/DRAW-OFFER-PROPOSAL.md` said nothing in `server/` changes before approval,
+  and F-009 had recorded "no draw-offer events: the UI has neither". The redesign put a Draw button
+  with a confirmation dialog on the game page, wired to a `TODO(draw-offer)` no-op.
+- **Decision.** The owner approved draw offers by keeping the "Draw offers approved" line in the
+  track brief. The proposal is implemented as written (F-151); this supersedes F-009 for draws.
+  Abort events are still not added.
+
+## F-151
+
+**Server-side draw offers: state in Redis, one offer per side per two own moves, accepted through the
+finalizer (DRAW-OFFER).**
+
+- **State.** `drawOffer: { by, at, ply } | null` and `lastDrawOfferPly: { white?, black? }` live in
+  the Redis game JSON and are written only through `mutateGame`'s compare-and-set (multi-replica
+  safe). No migration. `games.draw_offer` and its PATCH path are left untouched (separate cleanup).
+- **Rule** (`domain/drawOffer.js`, pure). Not before both sides have moved; one standing offer at a
+  time (`draw_offer_pending`); a side may offer again only after two moves of its own since its last
+  offer (`draw_offer_too_soon`). A move, an accept, a decline and the end of the game clear the
+  offer (`domain/pendingRequests.js`, applied in `stateAfterMove` and in the finalizer's
+  transition); a move by the receiver is therefore an implicit decline.
+- **Events** (all acked, zod-validated `{ game_id }`, the actor is the verified user):
+  `draw_offer` → `draw_offered { game_id, by, ply }` to the room; `draw_accept` →
+  `finalizer.endGameIf` with a decider that re-checks the offer inside the same transition, so the
+  row, rating, review and `game_end` ("Draw", reason `Agreement`) are the single finalizer's; a
+  mate, flag fall or resignation that commits first wins and the accept is answered
+  `game_not_active` (or `no_pending_request` when a move cleared the offer); `draw_decline` →
+  `draw_declined { game_id, by }`. `game_state_sync` carries `drawOffer` and `lastDrawOfferPly` only
+  when set, so the payload of a game without offers is unchanged.
+- **Limits.** `draw_offer` has its own rate rule `socketOffer` (10 per minute per user); accept and
+  decline use `socketEvent` like resign.
+- **Client.** The confirm dialog (or Draw directly when the confirmation setting is off) emits
+  `draw_offer` with `emitWithAck`; `ACK_POLICY`: `draw_offer` and `draw_accept` are never re-sent,
+  `draw_decline` is retried once and a repeat answered `no_pending_request` counts as done. The Draw
+  button reads "Draw offered" and is disabled while my offer stands, and is disabled whenever the
+  mirrored rule (`features/game/utils/drawOffer.ts`) says the server would refuse. An incoming offer
+  shows "<opponent> offers a draw" with Decline / Accept above the board (visible in focus mode; the
+  mockup has no incoming state, so it reuses the notice surface and pill buttons). "Draw declined" is
+  an info toast for the offering player. The end status reads "Draw agreed. The game is a draw.",
+  the mockup's wording.
+- **Rollout.** Server first (new events only), then the web app. Rolling the server back makes the
+  client's acks time out ("The server did not answer", F-065).
+- **Proof.** `__tests__/domain/drawOffer.test.js`, `services/drawOfferService.test.js` (every
+  rejection, the accept/mate race both ways, a move clearing the offer, reconnect),
+  `characterization/drawOffer.test.js` (events and acks through the real server),
+  `integration/drawOfferTwoInstances.test.js` (offer on A, accept on B, one `game_end`, rated once;
+  accept racing the mate across replicas), frontend `features/game/drawOffer.test.tsx` and the
+  game page characterization.
+
+## F-165
+
+**An agreed draw has its own stored end reason (found while stacking B4 on B1).**
+
+- **Context.** B1 (F-124) stores how a game ended in `games.end_reason`, a code from a fixed list
+  enforced by a CHECK and by `END_REASON_CODE` on the game server (B1's test pins that every
+  adjudication reason has a code). B4's draw offers (F-151) end a game with the new
+  `REASON.AGREEMENT`, which had no code: the stacked test failed, and the CHECK would have refused it.
+- **Decision.** Folded into the draw-offer commit so it passes on its own: migration
+  `20261118400000_end_reason_agreement.sql` re-creates the CHECK with `'agreement'` added;
+  `END_REASON_CODE[REASON.AGREEMENT] = 'agreement'`; the profile's "How games end" counts it under
+  the mockup's "Stalemate or draw" row (Profile.dc.html has no separate row).
+- **Rollout.** The migration before the game server that offers draws.
+- Tests: server `adjudication.test.js` (code list, was without `agreement`), frontend
+  `gameFactsLength.test.ts`, pgTAP `090_end_reason_agreement`.
+
+## F-152
+
+**Takebacks: what is undone, who may ask, how the clocks and the `moves` rows follow (TAKEBACK).**
+
+- **What is undone.** A player asks to undo *their own* last move. If the opponent has not replied
+  (it is the opponent's turn) that is one ply; if the opponent has replied (the requester is to move)
+  it is two plies, the reply and the requester's move, so the requester is to move again. This is the
+  mockup's `takeback` (Game.dc.html removes two plies when it is your turn). A request with no move of
+  the requester's to undo is refused `takeback_nothing_to_undo`.
+- **Who may ask.** The Settings mockup's "Allow takeback requests — Opponents may ask to take back a
+  move" (default off) is the *receiver's* setting. Settings are browser-only on this branch
+  (`features/settings/store.ts`, no server storage), so the client declares it per game with
+  `takeback_pref { game_id, allow }`; the server stores `takebackPrefs[color]` in the Redis game
+  state, broadcasts `takeback_prefs` to the room, and refuses requests to a player who has not
+  allowed them (`takebacks_disabled`; absent = not allowed, so an older client is never asked). The
+  client sends nothing while the setting is off. Rated games are not treated differently: neither the
+  mockups nor the settings say so, and the opponent's consent is required either way.
+- **Limits.** One standing request (`takeback_pending`); a 15 s cooldown per side after each request,
+  whatever the answer (`takeback_cooldown`); `takeback_request` has the `socketOffer` rate rule. Any
+  move, an answer and the end of the game clear the request; an accept checks inside the same
+  compare-and-set that the request still stands for the current position, so a move or an ending that
+  commits first wins (`no_pending_request` / `game_not_active`).
+- **Rolling back** (`domain/takeback.js`, pure). Position = the FEN of the last kept ply (or
+  `startFen`); `moveLog` sliced; clocks = the snapshot stored with that ply — every move now appends
+  `{ whiteMs, blackMs }` (after the increment) to `clockLog`, kept in step with `moveLog`; back at the
+  start position the starting clocks. The clock runs from the moment of the accept (`lastMoveAt =
+  now`); back at the start it is stopped and the first-move window reopens (`startedAt = now`), so the
+  first-move abort rule does not fire on a game that was just rewound. A log without snapshots (a game
+  restored from its `games` row after a Redis loss) keeps the clocks as they stand. The room gets
+  `takeback_applied { plies, fen, moveLog, whiteMs, blackMs, activeSide, clockActive }`.
+- **Database.** Move rows can be deleted: `service_role` keeps Supabase's default table privileges on
+  `moves` (no migration revokes them). After Redis commits, the server deletes the rows with
+  `move_number > kept` (`movesRepository.deleteAfter`) and writes the restored `fen` and clocks to the
+  `games` row, fire-and-forget with logging, exactly like moves are persisted. Chosen over "mark in
+  Redis, rewrite at finalization" because the `moves` table is read during the game (stale-game
+  detection, F-044) and a crash before finalization would leave undone moves in it. **Residual risk:**
+  a move's own insert still in flight when its takeback commits (it would have to take longer than the
+  request + accept round trip) would land after the delete and leave one stale row; not observed,
+  logged here.
+- **Client.** A Takeback button joins Flip / Draw / Resign (a four-column row) only when the opponent
+  allows takebacks, so the default screen is the mockup's three buttons; it reads "Requested" while my
+  request stands. An incoming request shows "<opponent> asks to take back their last move / the last
+  two moves" with Decline / Accept above the board. "Takeback declined" and "A move was taken back" are
+  info toasts. `ACK_POLICY`: request and accept are never re-sent; decline and `takeback_pref` retry
+  once. The settings preview shows a "Takebacks on/off" chip (Settings.dc.html `statusChips`).
+- **Proof.** `domain/takeback.test.js`, `services/takebackService.test.js` (each rejection, both
+  undo depths, clocks restored, persistence, a move clearing the request, reconnect),
+  `integration/takebackTwoInstances.test.js` (request on A, accept on B, Redis and the `moves` rows
+  agree; an accept racing a move across replicas: exactly one wins), frontend
+  `features/game/takeback.test.tsx` and the game page characterization.
+
+## F-153
+
+**Premoves: one queued move per player in Redis, played in the same transaction as the opponent's
+move (PREMOVE).**
+
+- **State.** `premove: { by, from, to, promotion? } | null` in the Redis game state, set by
+  `premove_set` (validated like `make_move`: squares and promotion only) and cleared by
+  `premove_cancel`, both through `mutateGame`'s compare-and-set. Refused when it is the caller's
+  own turn (`premove_your_turn`) or the from-square holds no piece of theirs (`illegal_premove`);
+  full legality cannot be known before the opponent moves. A new premove replaces the old one.
+  It is private: acked, never broadcast, and only the owner's `game_state_sync` carries it
+  (`premoveView`, so `sendState` now takes the viewer's verified id).
+- **Playing it.** Inside the same `mutateGame` callback that applies the opponent's move
+  (`moveRecorder.decide` → `domain/premove.resolvePremove`): if that move ended the game the
+  premove lapses silently; otherwise it is tried with the server's rules on the new position —
+  legal → applied with `stateAfterMove` at the *same instant*, so the owner is charged zero
+  thinking time and still gets the increment; illegal → dropped and `premove_discarded
+  { game_id, reason }` is sent to the owner's `player:<game>:<user>` room only. One write, so no
+  replica can see the opponent's move without the premove's resolution. The room gets two
+  `move_made` events in order; the two `moves` rows are inserted in order (the second after the
+  first settles, so the `games` row ends on the final position). The finalizer's verdict is taken
+  on the premove's position when it ends the game (mate by premove). The end of the game and an
+  accepted takeback clear a queued premove (`ALL_REQUEST_KEYS`); an ordinary move does not (the
+  move the premove waits for resolves it). The pure move-state function moved from the move
+  recorder to `domain/moveState.js` so the domain can reuse it.
+- **Rate limit.** `premove_set` / `premove_cancel` use the move rule (`socketMove`).
+- **Setting.** The Settings mockup's "Premoves — Queue a move while it is the opponent turn"
+  (default off) is browser-only like every setting on this branch, so it gates the client: with it
+  off the board ignores clicks on the opponent's turn and nothing is sent. The server needs no
+  copy: a player who never sends `premove_set` never has a premove.
+- **Client.** On the opponent's turn a click on one of my pieces selects it with geometric
+  destinations (`utils/premoveDests.ts`: other pieces do not block, castling squares from the home
+  square), a click on a destination queues it (`premove_set`; a pawn to the last rank promotes to a
+  queen) and tints both squares with `mark-premove` (the mockup has no premove state: the turn dot's
+  green, translucent like the other marks); any click while one is queued cancels it. The
+  opponent's `move_made` (the side to move becomes mine) clears the tint; a refusal clears it with a
+  message, except `premove_your_turn`. `ACK_POLICY`: `premove_set` never re-sent, `premove_cancel`
+  retried once. The settings preview shows "Premoves on/off".
+- **Proof.** `domain/premove.test.js` (zero time with increment, illegal, game over),
+  `services/premoveService.test.js` (rejections, the 64 s / 55 s clock arithmetic, row order, mate
+  by premove, a takeback clearing it, owner-only sync), `integration/premoveTwoInstances.test.js`
+  (premove queued on B played when the move on A commits; an illegal one reported only to its owner
+  on the other replica), frontend `features/game/premove.test.tsx` and the game page
+  characterization.
+
+## F-166
+
+**The game server reads "Allow takeback requests" and "Premoves" from the stored preferences
+(stacking follow-up f; supersedes the per-game declaration of F-152).**
+
+- **Context.** B4 (F-152) kept settings in the browser, so each page declared "Allow takeback
+  requests" to the game server per game with a `takeback_pref` event, stored in the Redis game and
+  broadcast as `takeback_prefs`; premoves were only gated in the browser. B3 (F-146) then stored both
+  switches as typed columns (`user_preferences.allow_takebacks`, `.premoves`) that the game server can
+  read. A client-declared setting is client-trusted state (NODE-11): a page could claim anything.
+- **Decision.**
+  - `preferencesService.gameplayOf(ids)` reads both switches per user (no row: both off) and fails
+    closed (a read error: both off). `services/gameplayPreferences.js` turns that into what the game
+    actions need.
+  - `takeback_request`: the opponent's stored `allow_takebacks` is read before the request is decided
+    (`takebackRejection(game, color, at, opponentAllows)`); off → `takebacks_disabled`.
+  - `premove_set`: the caller's stored `premoves` is read first; off → `premoves_disabled` (the page
+    shows "Premoves are off in your Gameplay settings.").
+  - `join_game` sends each player's takeback switch in `game_state_sync` (`takebackPrefs`), so the
+    board offers a Takeback button only when the opponent allows it. A switch changed mid-game is
+    applied on the next request (the server decides); the button follows on the next join.
+  - Removed, no backward compatibility kept (the stack ships the server and the page together): the
+    `takeback_pref` event and schema, `setTakebackPref`, the `takeback_prefs` broadcast and its page
+    handler, `useTakebackPref`, and `takebackPrefs` in the Redis game state.
+  - Settings: the Gameplay card's two switches are play settings in the browser; `/api/settings`
+    now stores them only in the typed columns (a play update writes the columns and drops the keys
+    from the `play` JSON; the GET payload's play settings show the columns), so there is one copy.
+  - Unit tests that wire no preferences port keep takebacks and premoves allowed (as F-140 does for
+    spectators); production always passes the port.
+- Tests (old → new): server `takebackService.test.js` (`takeback_pref` describe → the stored switch
+  decides: read on the server, only the opponent's counts, fail closed), `takeback.test.js`
+  (`game.takebackPrefs` → `opponentAllows` argument), `premoveService.test.js` (new: off by default,
+  on, only the caller's), `preferencesService.test.js` (`gameplayOf`), `handlers`/`schemas` (no
+  `takeback_pref`), `game`/`sockets` (sync carries `takebackPrefs`), `chat`/`timers` (join only
+  reads `user_preferences`; still nothing written), two-instance takeback (no seeded prefs);
+  frontend `takeback.test.tsx` (no `useTakebackPref`, no `takeback_prefs` handler/ack),
+  `GamePage.test.tsx` (button from the sync; nothing declared), `api/settings.test.ts` (one copy).
+
+## F-167
+
+**The game actions still have their database privileges after B1's grant changes (follow-up g).**
+
+- **Check.** B1 revoked the browser roles' writes on `moves` (F-123) and replaced `service_role`'s
+  table-wide INSERT/UPDATE on `games` with column grants that leave out the rating snapshot (F-120).
+  B4's takeback rollback deletes the undone plies (`movesRepository.deleteAfter`: `DELETE FROM moves
+  WHERE game_id = … AND move_number > …`) and stores the restored `fen` and clocks; draw offers,
+  takebacks and premoves end games through the finalizer's row (`status`, `result`, `winner_id`,
+  `ended_at`, `final_fen`, clocks, `end_reason`). On all migrations replayed in order, `service_role`
+  keeps DELETE (and INSERT) on `moves` and UPDATE on every one of those `games` columns; B4 adds no
+  `games` column, so F-120's "new server-written columns need an explicit grant" does not apply. The
+  only schema change the game actions needed is F-165's `end_reason = 'agreement'`.
+- **Decision.** No migration and no security-definer function. pgTAP
+  `091_game_actions_privileges` pins the privileges (and that the browser roles cannot delete moves)
+  and runs the rollback's statements as `service_role`, so a later grant change that breaks them fails
+  CI.
+- **Caveat.** Checked on a local Postgres 17 replay whose `auth` schema and Supabase roles are stubs
+  with Supabase's default privileges on `public`; the "Database (Supabase)" CI job runs it on the real
+  stack.

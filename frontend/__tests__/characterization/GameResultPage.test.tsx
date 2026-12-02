@@ -18,6 +18,7 @@ jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href, cl
 import GameResultPage from '@/app/game/[id]/result/page'
 import { DEFAULT_SETTINGS } from '@/features/settings/model'
 import { SettingsProvider } from '@/features/settings/SettingsProvider'
+import { settingsStore } from '../helpers/settingsStore'
 import { routeParams } from '../helpers/params'
 
 const WHITE_CLS = [
@@ -179,6 +180,12 @@ describe('review screen', () => {
         expect(within(blackCard).getByText('Mistake').parentElement!.nextSibling!.textContent).toBe('2')
     })
 
+    test('"Open in analysis" opens this game on the analysis board [F-162]', async () => {
+        await renderPage('g1')
+        expect(screen.getByRole('link', { name: 'Open in analysis' })).toHaveAttribute('href', '/analysis?game=g1')
+        expect(screen.getByRole('link', { name: 'Back to lobby' })).toHaveAttribute('href', '/lobby')
+    })
+
     test('starts at ply 0 with the start position and Starting position caption', async () => {
         const { container } = await renderPage()
         expect(screen.getByText('Starting position')).toBeInTheDocument()
@@ -215,7 +222,7 @@ describe('review screen', () => {
     test('board preferences: no last-move tint or coordinates when switched off; the theme colours the squares', async () => {
         const stored = { ...DEFAULT_SETTINGS, highlightLastMove: false, showCoordinates: false, boardTheme: 'walnut' as const }
         const { container } = render(
-            <SettingsProvider store={{ load: () => stored, save: jest.fn() }}>
+            <SettingsProvider store={settingsStore(stored)}>
                 <GameResultPage params={routeParams({ id: 'g1' })} />
             </SettingsProvider>,
         )

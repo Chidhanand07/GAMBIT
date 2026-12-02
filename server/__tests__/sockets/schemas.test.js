@@ -12,8 +12,11 @@ test('there is a schema for every client → server event (and none for `authent
             'leave_queue',
             'join_game',
             'spectate_game',
+            'leave_game',
+            'spectator_counts',
             'make_move',
             'resign',
+            'rating_estimate',
             'send_message',
             'rematch_request',
             'rematch_accept',
@@ -21,6 +24,14 @@ test('there is a schema for every client → server event (and none for `authent
             'challenge_request',
             'challenge_accept',
             'challenge_decline',
+            'draw_offer',
+            'draw_accept',
+            'draw_decline',
+            'takeback_request',
+            'takeback_accept',
+            'takeback_decline',
+            'premove_set',
+            'premove_cancel',
         ].sort(),
     );
 });
@@ -61,7 +72,13 @@ describe('make_move', () => {
     });
 
     test('client-computed fields never reach the service: fen, san, move and captured are stripped [S1]', () => {
-        const parsed = schemas.make_move.parse({ ...move, fen: 'client-fen', san: 'Qxf7#', move: 'd1f7', captured: true });
+        const parsed = schemas.make_move.parse({
+            ...move,
+            fen: 'client-fen',
+            san: 'Qxf7#',
+            move: 'd1f7',
+            captured: true,
+        });
         expect(parsed).toEqual(move);
     });
 });
@@ -69,7 +86,9 @@ describe('make_move', () => {
 describe('resign (there is no game_end schema: clients cannot report results) [S3]', () => {
     test('needs only the game id; a claimed result is stripped', () => {
         expect(schemas.game_end).toBeUndefined();
-        expect(schemas.resign.parse({ game_id: 'g1', result: 'White wins', winner_id: 'me' })).toEqual({ game_id: 'g1' });
+        expect(schemas.resign.parse({ game_id: 'g1', result: 'White wins', winner_id: 'me' })).toEqual({
+            game_id: 'g1',
+        });
         expect(ok('resign', {})).toBe(false);
     });
 });
@@ -78,7 +97,11 @@ describe('send_message [G6]', () => {
     const parse = (payload) => schemas.send_message.safeParse(payload);
 
     test('reads the `text` the web client sends, trimmed', () => {
-        expect(parse({ game_id: 'g1', from: 'me', text: '  hi  ' }).data).toEqual({ game_id: 'g1', from: 'me', text: 'hi' });
+        expect(parse({ game_id: 'g1', from: 'me', text: '  hi  ' }).data).toEqual({
+            game_id: 'g1',
+            from: 'me',
+            text: 'hi',
+        });
     });
 
     test('an older `message` field is accepted as the text; `text` wins when both are sent', () => {
@@ -101,7 +124,10 @@ describe('send_message [G6]', () => {
     ])('rejects %s', (_label, payload) => expect(ok('send_message', payload)).toBe(false));
 
     test('a client-supplied sender id is stripped', () => {
-        expect(parse({ game_id: 'g1', text: 'hi', from_user_id: 'victim' }).data).toEqual({ game_id: 'g1', text: 'hi' });
+        expect(parse({ game_id: 'g1', text: 'hi', from_user_id: 'victim' }).data).toEqual({
+            game_id: 'g1',
+            text: 'hi',
+        });
     });
 });
 
@@ -151,7 +177,20 @@ describe('time-control ranges (shared model) [TIME-CONTROL]', () => {
         ['rematch_request', { to_user_id: 'u2' }],
         ['challenge_request', { to_user_id: 'u2' }],
     ];
-    const BAD = ['0', '-5', 'rapid', '1.5', '10+', '+3', ' 10', `${limits.maxMinutes + 1}`, `10+${limits.maxIncrementSeconds + 1}`, 0, -1, 2.5];
+    const BAD = [
+        '0',
+        '-5',
+        'rapid',
+        '1.5',
+        '10+',
+        '+3',
+        ' 10',
+        `${limits.maxMinutes + 1}`,
+        `10+${limits.maxIncrementSeconds + 1}`,
+        0,
+        -1,
+        2.5,
+    ];
     const GOOD = ['1', '10', '5+3', '1440', `10+${limits.maxIncrementSeconds}`, 10];
 
     describe.each(EVENTS)('%s', (event, base) => {
@@ -169,4 +208,25 @@ describe('time-control ranges (shared model) [TIME-CONTROL]', () => {
         expect(ok('join_queue', { time_control: '10', increment: 1.5 })).toBe(false);
         expect(ok('join_queue', { time_control: '10', increment: -1 })).toBe(false);
     });
+});
+
+describe('spectator events [F-130]', () => {
+    test('leave_game takes a game id', () => {
+        expect(ok('leave_game', 'game-1')).toBe(true);
+        expect(ok('leave_game', 'x.or(1)')).toBe(false);
+    });
+
+    test('spectator_counts takes at most 20 valid game ids', () => {
+        expect(ok('spectator_counts', { game_ids: [] })).toBe(true);
+        expect(ok('spectator_counts', { game_ids: Array.from({ length: 20 }, (_, i) => `g${i}`) })).toBe(true);
+        expect(ok('spectator_counts', { game_ids: Array.from({ length: 21 }, (_, i) => `g${i}`) })).toBe(false);
+        expect(ok('spectator_counts', { game_ids: ['a,b'] })).toBe(false);
+        expect(ok('spectator_counts', {})).toBe(false);
+    });
+});
+
+test('rating_estimate takes a game id only [F-133]', () => {
+    expect(ok('rating_estimate', { game_id: 'g1' })).toBe(true);
+    expect(ok('rating_estimate', { game_id: 'a,b' })).toBe(false);
+    expect(schemas.rating_estimate.parse({ game_id: 'g1', user_id: 'victim' })).toEqual({ game_id: 'g1' });
 });

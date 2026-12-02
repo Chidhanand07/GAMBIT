@@ -32,6 +32,9 @@ const { createMessagesRepository } = require('./repositories/messagesRepository'
 const { createProfilesRepository } = require('./repositories/profilesRepository');
 const { createNotificationsRepository } = require('./repositories/notificationsRepository');
 const { createPendingRequestsRepository } = require('./repositories/pendingRequestsRepository');
+const { createPreferencesRepository } = require('./repositories/preferencesRepository');
+const { createFriendshipsRepository } = require('./repositories/friendshipsRepository');
+const { createPreferencesService } = require('./services/preferencesService');
 const { createIoEmitter } = require('./services/emitter');
 const { createReviewService } = require('./services/reviewService');
 const { createClockService } = require('./services/clockService');
@@ -39,6 +42,10 @@ const { createGameFinalizer } = require('./services/gameFinalizer');
 const { createGameService } = require('./services/gameService');
 const { createChatService } = require('./services/chatService');
 const { createSocialService } = require('./services/socialService');
+const { createSpectatorService } = require('./services/spectatorService');
+const { createRatingEstimateService } = require('./services/ratingEstimateService');
+const { createSpectatorsRepository } = require('./repositories/spectatorsRepository');
+const { SPECTATOR_TTL_MS } = require('./domain/spectators');
 const { createProfileService } = require('./services/profileService');
 const { createTokenVerifier } = require('./services/tokenVerifier');
 const { createOriginPolicy } = require('./services/originPolicy');
@@ -92,11 +99,19 @@ const matchmaking = new MatchmakingService(io);
 
 const sessions = createSessionRegistry();
 const emitter = createIoEmitter(io);
+const notificationsRepo = createNotificationsRepository(supabase);
+// Who may challenge or watch a player, and which notifications they want (ADR F-140).
+const preferences = createPreferencesService({
+    preferencesRepo: createPreferencesRepository(supabase),
+    friendshipsRepo: createFriendshipsRepository(supabase),
+    notificationsRepo,
+});
 const socialService = createSocialService({
     privateGames,
-    notificationsRepo: createNotificationsRepository(supabase),
+    notificationsRepo,
     pendingRequests: createPendingRequestsRepository(redis),
     emitter,
+    preferences,
 });
 // One finalizer for every way a game ends: moves and resignations (gameService)
 // and flag falls and abandonment (the clock) share it (G3).
@@ -111,12 +126,19 @@ const finalizer = createGameFinalizer({
     sessions,
     emitter,
     resultOutbox,
+    preferences,
 });
 const resultOutboxWorker = createResultOutboxWorker({
     outbox: resultOutbox,
     gamesRepo,
     ratingService,
     reviewService,
+    emitter,
+    preferences,
+});
+// Who watches each game, shared by every instance (ADR F-130).
+const spectatorService = createSpectatorService({
+    repo: createSpectatorsRepository(redis, { ttlMs: SPECTATOR_TTL_MS }),
     emitter,
 });
 const gameService = createGameService({
@@ -128,6 +150,8 @@ const gameService = createGameService({
     sessions,
     emitter,
     finalizer,
+    spectators: spectatorService,
+    preferences,
 });
 
 // Start single global clock ticker (replaces all per-game setInterval timers)
@@ -169,6 +193,8 @@ registerSocketHandlers(io, {
     gameService,
     chatService,
     socialService,
+    spectatorService,
+    ratingEstimates: createRatingEstimateService({ gameStore, ratingService }),
     verifyToken: tokenVerifier.verify,
     tokenDeadline: tokenVerifier.deadline,
     rateLimit: createSocketRateLimit({ limiter: rateLimiter }),
@@ -178,12 +204,14 @@ registerSocketHandlers(io, {
 function start() {
     // Only a running server re-drives stuck results; requiring this module (tests) does not.
     resultOutboxWorker.start();
+    spectatorService.start();
     const shutdown = createShutdown({
         readiness,
         stopTimers: () => {
             matchmaking.destroy();
             stopGlobalClock();
             resultOutboxWorker.stop();
+            spectatorService.stop();
         },
         notifyClients: () => io.emit('server_shutdown', { reconnect: true }),
         closeSockets: () => io.close(),

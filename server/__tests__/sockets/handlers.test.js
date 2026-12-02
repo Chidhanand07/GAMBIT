@@ -36,6 +36,14 @@ function deps() {
             spectate: fn(),
             makeMove: fn(),
             resign: fn(),
+            offerDraw: fn(),
+            acceptDraw: fn(),
+            declineDraw: fn(),
+            requestTakeback: fn(),
+            acceptTakeback: fn(),
+            declineTakeback: fn(),
+            setPremove: fn(),
+            cancelPremove: fn(),
         },
         chatService: { sendMessage: fn() },
         verifyToken: jest.fn(async () => 'u1'),
@@ -75,6 +83,14 @@ test('registers the handshake middleware and exactly the supported events (no `a
             'challenge_request',
             'challenge_accept',
             'challenge_decline',
+            'draw_offer',
+            'draw_accept',
+            'draw_decline',
+            'takeback_request',
+            'takeback_accept',
+            'takeback_decline',
+            'premove_set',
+            'premove_cancel',
             'disconnect',
         ].sort(),
     );
@@ -186,6 +202,57 @@ test('validated payloads go to the services; the actor is always the verified us
     expect(d.matchmaking.leaveQueue).toHaveBeenCalledWith('u1');
 });
 
+test('draw events: the service gets the game id and the verified user; anything else is stripped [DRAW-OFFER]', async () => {
+    const d = deps();
+    const { handlers } = connect(d, 'u1');
+    const ack = jest.fn();
+    await handlers.draw_offer({ game_id: 'g', by: 'black', user_id: 'victim' }, ack);
+    await handlers.draw_accept({ game_id: 'g', result: 'draw' }, ack);
+    await handlers.draw_decline({ game_id: 'g' }, ack);
+    await handlers.draw_offer({ game_id: 'bad id!' }, ack);
+    expect(d.gameService.offerDraw).toHaveBeenCalledWith({ game_id: 'g' }, 'u1');
+    expect(d.gameService.acceptDraw).toHaveBeenCalledWith({ game_id: 'g' }, 'u1');
+    expect(d.gameService.declineDraw).toHaveBeenCalledWith({ game_id: 'g' }, 'u1');
+    expect(d.gameService.offerDraw).toHaveBeenCalledTimes(1);
+    expect(ack.mock.calls.map(([a]) => a)).toEqual([
+        { ok: true },
+        { ok: true },
+        { ok: true },
+        { ok: false, error: 'invalid_payload' },
+    ]);
+});
+
+test('takeback events: the service gets the validated payload and the verified user [TAKEBACK]', async () => {
+    const d = deps();
+    const { handlers } = connect(d, 'u1');
+    const ack = jest.fn();
+    await handlers.takeback_request({ game_id: 'g', plies: 9 }, ack);
+    await handlers.takeback_accept({ game_id: 'g' }, ack);
+    await handlers.takeback_decline({ game_id: 'g' }, ack);
+    await handlers.takeback_request({ plies: 1 }, ack);
+    expect(d.gameService.requestTakeback).toHaveBeenCalledWith({ game_id: 'g' }, 'u1');
+    expect(d.gameService.acceptTakeback).toHaveBeenCalledWith({ game_id: 'g' }, 'u1');
+    expect(d.gameService.declineTakeback).toHaveBeenCalledWith({ game_id: 'g' }, 'u1');
+    expect(d.gameService.requestTakeback).toHaveBeenCalledTimes(1);
+    expect(ack).toHaveBeenLastCalledWith({ ok: false, error: 'invalid_payload' });
+    // F-166 (was: `takeback_pref` declared the player's setting per game): no such event any more;
+    // the setting is the player's stored preference.
+    expect(handlers.takeback_pref).toBeUndefined();
+});
+
+test('premove events: squares and promotion only, for the verified user [PREMOVE]', async () => {
+    const d = deps();
+    const { handlers } = connect(d, 'u1');
+    const ack = jest.fn();
+    await handlers.premove_set({ game_id: 'g', from: 'e7', to: 'e5', fen: 'x', by: 'white' }, ack);
+    await handlers.premove_cancel({ game_id: 'g' }, ack);
+    await handlers.premove_set({ game_id: 'g', from: 'e9', to: 'e5' }, ack);
+    expect(d.gameService.setPremove).toHaveBeenCalledWith({ game_id: 'g', from: 'e7', to: 'e5' }, 'u1');
+    expect(d.gameService.cancelPremove).toHaveBeenCalledWith({ game_id: 'g' }, 'u1');
+    expect(d.gameService.setPremove).toHaveBeenCalledTimes(1);
+    expect(ack).toHaveBeenLastCalledWith({ ok: false, error: 'invalid_payload' });
+});
+
 test('social events: requests are sent *from*, and answers given *by*, the verified user [S2][S4]', async () => {
     const d = deps();
     const { handlers } = connect(d, 'u1');
@@ -208,7 +275,11 @@ test('social events: requests are sent *from*, and answers given *by*, the verif
     expect(d.socialService.acceptRematch).toHaveBeenCalledWith({ from_user_id: 'u2', to_user_id: 'u1' });
     expect(d.socialService.acceptChallenge).toHaveBeenCalledWith({ from_user_id: 'u2', to_user_id: 'u1' });
     expect(d.socialService.declineRematch).toHaveBeenCalledWith({ from_user_id: 'u2', to_user_id: 'u1' });
-    expect(d.socialService.declineChallenge).toHaveBeenCalledWith({ from_user_id: 'u2', by_username: 'me', to_user_id: 'u1' });
+    expect(d.socialService.declineChallenge).toHaveBeenCalledWith({
+        from_user_id: 'u2',
+        by_username: 'me',
+        to_user_id: 'u1',
+    });
 });
 
 test('an invalid payload never reaches a service and is acked as invalid_payload [S15]', async () => {
@@ -325,4 +396,78 @@ describe('the countdown needs every instance to agree the player is gone [MULTI-
         await handlers.disconnect();
         expect(d.gameService.handleDisconnect.mock.calls).toEqual([['u1', 'g']]);
     });
+});
+
+describe('spectator events [F-130]', () => {
+    /** Like `connect`, but keeps every listener of an event (disconnect has two). */
+    function connectAll(d) {
+        let onConnection;
+        registerSocketHandlers({ on: (event, cb) => (onConnection = cb), use: () => {} }, d);
+        const listeners = {};
+        const socket = {
+            id: 'sock-1',
+            data: { userId: 'u1', tokenExpiresAt: Date.now() + 3_600_000 },
+            on: (event, cb) => (listeners[event] ??= []).push(cb),
+            join: jest.fn(),
+            leave: jest.fn(),
+            emit: jest.fn(),
+            disconnect: jest.fn(),
+        };
+        onConnection(socket);
+        const fire = (event, ...args) => Promise.all(listeners[event].map((cb) => cb(...args)));
+        return { socket, listeners, fire };
+    }
+
+    const spectatorDeps = () => ({
+        ...deps(),
+        spectatorService: {
+            unwatch: jest.fn(async () => true),
+            unwatchAll: jest.fn(async () => {}),
+            counts: jest.fn(async (ids) => Object.fromEntries(ids.map((id) => [id, 4]))),
+        },
+    });
+
+    test('leave_game stops watching and leaves the room; a player socket keeps its room', async () => {
+        const d = spectatorDeps();
+        const { socket, fire } = connectAll(d);
+        const ack = jest.fn();
+        await fire('leave_game', 'g', ack);
+        expect(d.spectatorService.unwatch).toHaveBeenCalledWith('g', 'sock-1');
+        expect(socket.leave).toHaveBeenCalledWith('game_g');
+        expect(ack).toHaveBeenCalledWith({ ok: true });
+
+        d.spectatorService.unwatch.mockResolvedValue(false);
+        socket.leave.mockClear();
+        await fire('leave_game', 'g', jest.fn());
+        expect(socket.leave).not.toHaveBeenCalled();
+    });
+
+    test('spectator_counts acks the counts; a bad payload is refused', async () => {
+        const d = spectatorDeps();
+        const { fire } = connectAll(d);
+        const ack = jest.fn();
+        await fire('spectator_counts', { game_ids: ['g1', 'g2'] }, ack);
+        expect(ack).toHaveBeenCalledWith({ ok: true, counts: { g1: 4, g2: 4 } });
+        const bad = jest.fn();
+        await fire('spectator_counts', { game_ids: 'g1' }, bad);
+        expect(bad).toHaveBeenCalledWith({ ok: false, error: 'invalid_payload' });
+    });
+
+    test('a disconnect stops every watch of the socket, and the session cleanup still runs', async () => {
+        const d = spectatorDeps();
+        const { fire, listeners } = connectAll(d);
+        expect(listeners.disconnect).toHaveLength(2);
+        await fire('disconnect');
+        expect(d.spectatorService.unwatchAll).toHaveBeenCalledWith('sock-1');
+        expect(d.matchmaking.leaveQueueBySocket).toHaveBeenCalledWith('sock-1');
+    });
+});
+
+test('rating_estimate asks for the connection\'s own user, never one in the payload [F-133]', async () => {
+    const d = { ...deps(), ratingEstimates: { lossIfResigned: jest.fn(async () => ({ ok: true, rated: true, points: 7 })) } };
+    const { handlers } = connect(d, 'u1');
+    const ack = jest.fn();
+    await handlers.rating_estimate({ game_id: 'g', user_id: 'victim' }, ack);
+    expect(d.ratingEstimates.lossIfResigned).toHaveBeenCalledWith({ game_id: 'g' }, 'u1');
+    expect(ack).toHaveBeenCalledWith({ ok: true, rated: true, points: 7 });
 });
