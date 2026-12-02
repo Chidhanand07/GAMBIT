@@ -1,11 +1,12 @@
 'use client';
 
-import { Suspense, useMemo } from 'react';
+import { Suspense, useMemo, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { parseComputerSetup } from '@/features/offline/setupParams';
 import { Board } from '@/components/chess/Board';
 import { MoveList } from '@/components/chess/MoveList';
 import { GameLayout } from '@/features/game/components/GameLayout';
+import { useMoveListAutoScroll } from '@/features/game/hooks/useGameEffects';
 import { PromotionPicker } from '@/features/game/components/PromotionPicker';
 import { preferredBoardProps } from '@/features/settings/boardProps';
 import { useBoardPrefs } from '@/features/settings/SettingsProvider';
@@ -34,6 +35,8 @@ function ComputerGame() {
         useComputerGame(preset);
     const prefs = useBoardPrefs();
     const { game, playerColor, moveHistory, thinking, gameOver, engineError } = board;
+    const moveListRef = useRef<HTMLDivElement>(null);
+    useMoveListAutoScroll(moveListRef, moveHistory, true);
 
     if (phase === 'setup') {
         return (
@@ -92,7 +95,7 @@ function ComputerGame() {
                         onNewGame={backToSetup}
                         onRematch={startGame}
                     />
-                    <MoveList moves={moveHistory} className="flex-1" />
+                    <MoveList moves={moveHistory} scrollRef={moveListRef} className="flex-1" />
                 </>
             }
         />
