@@ -13,6 +13,18 @@ export interface HoverTrailElements {
     highlight: HTMLElement;
 }
 
+/**
+ * At most this many fading traces exist at once (ADR 0008); a fast sweep across a wide screen
+ * would otherwise stack dozens of animating elements. The oldest goes first.
+ */
+export const MAX_LIVE_TRACES = 24;
+/**
+ * A trace removes itself on `animationend`. When that never fires (reduced motion sets
+ * `display: none`, the tab is in the background, the CSS failed to load) this timer removes it:
+ * the 2.4 s keyframe plus a margin.
+ */
+export const TRACE_FALLBACK_MS = 2400 + 400;
+
 interface Cell {
     col: number;
     row: number;
@@ -43,18 +55,29 @@ function placeAt(el: HTMLElement, cell: Cell, cellSize: number) {
     el.style.top = `${cell.row * cellSize}px`;
 }
 
+/** The live traces, oldest first, each with its fallback timer. */
+type Traces = Map<HTMLElement, ReturnType<typeof setTimeout>>;
+
+function removeTrace(trace: HTMLElement, live: Traces) {
+    const timer = live.get(trace);
+    if (timer !== undefined) clearTimeout(timer);
+    live.delete(trace);
+    trace.remove();
+}
+
 /** A fading `.gtrace` copy of the cell the pointer just left; it removes itself when done. */
-function spawnTrace(root: HTMLElement, cell: Cell, cellSize: number, live: Set<HTMLElement>) {
+function spawnTrace(root: HTMLElement, cell: Cell, cellSize: number, live: Traces) {
+    while (live.size >= MAX_LIVE_TRACES) removeTrace(live.keys().next().value as HTMLElement, live);
     const trace = document.createElement('span');
     trace.className = 'gtrace';
     trace.setAttribute('aria-hidden', 'true');
     trace.textContent = cell.glyph;
     placeAt(trace, cell, cellSize);
-    trace.addEventListener('animationend', () => {
-        trace.remove();
-        live.delete(trace);
-    });
-    live.add(trace);
+    trace.addEventListener('animationend', () => removeTrace(trace, live), { once: true });
+    live.set(
+        trace,
+        setTimeout(() => removeTrace(trace, live), TRACE_FALLBACK_MS),
+    );
     root.appendChild(trace);
 }
 
@@ -65,7 +88,7 @@ function spawnTrace(root: HTMLElement, cell: Cell, cellSize: number, live: Set<H
 export function attachHoverTrail({ root, grid, highlight }: HoverTrailElements): () => void {
     const cellSize = readCellSize(root);
     if (!(cellSize > 0)) return () => {};
-    const traces = new Set<HTMLElement>();
+    const traces: Traces = new Map();
     let cols = 1;
     let frame = 0;
     let pointer: { clientX: number; clientY: number } | null = null;
@@ -116,8 +139,7 @@ export function attachHoverTrail({ root, grid, highlight }: HoverTrailElements):
         root.removeEventListener('mouseleave', onLeave);
         observer?.disconnect();
         if (frame) cancelAnimationFrame(frame);
-        traces.forEach((trace) => trace.remove());
-        traces.clear();
+        [...traces.keys()].forEach((trace) => removeTrace(trace, traces));
         grid.replaceChildren();
         highlight.classList.remove('on');
     };
