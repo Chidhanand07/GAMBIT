@@ -45,8 +45,11 @@ jobs:
 
       # Base runs with the pool size production runs today (STOCKFISH_POOL_SIZE=2 on Render).
       # `shell: bash` runs with -o pipefail, so `| tee` cannot hide a failing profile.
+      # The baseline is a measurement, not a gate: the old image is expected to die under 512 MiB,
+      # and that must not stop the after-profile below from running.
       - name: Profile before
         if: github.event_name == 'pull_request'
+        continue-on-error: true
         working-directory: chess-engine
         shell: bash
         run: |
