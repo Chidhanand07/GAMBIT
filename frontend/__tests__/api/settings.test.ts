@@ -9,6 +9,7 @@ import { GET, PATCH } from '@/app/api/settings/route'
 import { GET as liveGames } from '@/app/api/games/live/route'
 import { POST as sendFriendRequest } from '@/app/api/friends/request/route'
 import { db, forgeCookie, json, req, resetHarness, signInWithCookie, supabaseJsMock, supabaseSsrMock, uid } from '../helpers/routeHarness'
+import { DEFAULT_ACCOUNT_PREFERENCES } from '@/lib/preferences'
 
 beforeEach(() => {
     resetHarness()
@@ -77,11 +78,51 @@ describe('GET /api/settings', () => {
         expect(supabaseSsrMock.createServerClient).toHaveBeenCalled()
     })
 
-    test('database error → 500 without the database message', async () => {
+    const PREFS_LOG = '[api/settings] preferences unavailable, serving the defaults'
+    const expectDefaults = (body: Record<string, unknown>) => {
+        expect(body).toMatchObject({ stored: false, unavailable: true, play: {} })
+        expect(body).toMatchObject(DEFAULT_ACCOUNT_PREFERENCES)
+    }
+
+    test('database error (e.g. the table is missing) → 200 with the defaults, stored:false, a structured error log, no database message (ADR 0002)', async () => {
         signInWithCookie(uid('me'))
-        db.queue('user_preferences', { data: null, error: { message: 'relation secret' } })
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+        db.queue('user_preferences', {
+            data: null,
+            error: { code: 'PGRST205', message: "Could not find the table 'public.user_preferences' in the schema cache" },
+        })
         const res = await json(await GET())
-        expect(res).toEqual({ status: 500, body: { error: 'Could not load settings' } })
+        expect(res.status).toBe(200)
+        expectDefaults(res.body)
+        expect(JSON.stringify(res.body)).not.toContain('user_preferences')
+        expect(error).toHaveBeenCalledWith(PREFS_LOG, expect.objectContaining({
+            event: 'preferences_unavailable', stage: 'read', code: 'PGRST205',
+            message: expect.stringContaining('user_preferences'),
+        }))
+        error.mockRestore()
+    })
+
+    test('the read itself throws (network, client bug) → 200 with the defaults, never a 500 (ADR 0002)', async () => {
+        signInWithCookie(uid('me'))
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+        db.queue('user_preferences', () => { throw new Error('fetch failed') })
+        const res = await json(await GET())
+        expect(res.status).toBe(200)
+        expectDefaults(res.body)
+        expect(error).toHaveBeenCalledWith(PREFS_LOG, expect.objectContaining({ stage: 'read', code: null, message: 'fetch failed' }))
+        error.mockRestore()
+    })
+
+    test('a stored row that cannot be mapped → 200 with the defaults, stage "map" logged (ADR 0002)', async () => {
+        signInWithCookie(uid('me'))
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+        const poisoned = new Proxy({}, { get: () => { throw new Error('bad row') } })
+        db.queue('user_preferences', { data: poisoned, error: null })
+        const res = await json(await GET())
+        expect(res.status).toBe(200)
+        expectDefaults(res.body)
+        expect(error).toHaveBeenCalledWith(PREFS_LOG, expect.objectContaining({ stage: 'map', message: 'bad row' }))
+        error.mockRestore()
     })
 })
 

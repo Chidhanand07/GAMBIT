@@ -75,6 +75,12 @@ describe('createAccountSettingsStore', () => {
     test('a server error on load rejects (the provider then keeps privacy features off)', async () => {
         await expect(createAccountSettingsStore({ api: fakeApi(response(500)) }).load()).rejects.toThrow()
     })
+
+    test('defaults the server marks unavailable reject too, and the browser copy is not uploaded (F-171)', async () => {
+        const api = fakeApi(response(200, { stored: false, unavailable: true, play: {} }))
+        await expect(createAccountSettingsStore({ api }).load()).rejects.toThrow('unavailable')
+        expect(api.patch).not.toHaveBeenCalled()
+    })
 })
 
 describe('createLocalSettingsStore.clear', () => {
