@@ -3,6 +3,7 @@ import type { Chess, Move, Square } from 'chess.js';
 import { playCaptureSound, playCheckSound, playGameEndSound, playMoveSound } from '@/lib/sounds';
 import type { LastMove, Side } from './types';
 import { WAKING_STATUS } from './engineErrors';
+import type { EndReason, Outcome } from '@/features/game/utils/resultSummary';
 
 /** Play a sound appropriate to the move just made. */
 export function playSoundForMove(game: Chess, result: Move | null) {
@@ -41,6 +42,17 @@ export function resultText(game: Chess, playerColor: Side, resigned: boolean) {
     if (game.isCheckmate()) return game.turn() === playerColor ? 'MAVERICK wins by checkmate' : 'You win by checkmate!';
     if (game.isStalemate()) return 'Stalemate';
     return game.isDraw() ? 'Draw' : 'Game over';
+}
+
+/** How a finished game against MAVERICK ended, from the player's side (GameResultDialog, ADR 0019). */
+export function offlineOutcome(game: Chess, playerColor: Side, resigned: boolean): { outcome: Outcome; reason: EndReason } {
+    if (resigned) return { outcome: 'loss', reason: 'resignation' };
+    if (game.isCheckmate()) return { outcome: game.turn() === playerColor ? 'loss' : 'win', reason: 'checkmate' };
+    if (game.isStalemate()) return { outcome: 'draw', reason: 'stalemate' };
+    if (game.isInsufficientMaterial()) return { outcome: 'draw', reason: 'insufficient_material' };
+    if (game.isThreefoldRepetition()) return { outcome: 'draw', reason: 'repetition' };
+    if (game.isDraw()) return { outcome: 'draw', reason: 'fifty_move' };
+    return { outcome: 'draw', reason: 'other' };
 }
 
 /** Resolve the colour choice, flipping a coin for 'random'. */

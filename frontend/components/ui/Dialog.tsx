@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { cn } from '@/lib/design/cn';
 import { useFocusTrap } from './useFocusTrap';
@@ -25,9 +25,14 @@ interface DialogProps {
     role?: 'dialog' | 'alertdialog';
     /** The action buttons, stacked full width. */
     children?: ReactNode;
+    /** Content between the description and the actions (e.g. a result's details). */
+    body?: ReactNode;
 }
 
-/** A centred modal (Game.dc.html confirmation): focus-trapped, Esc closes, focus is restored. */
+/**
+ * A centred modal (Game.dc.html confirmation): focus-trapped, Esc closes, focus is restored, named
+ * by its title (aria-labelledby). It rises in, except under prefers-reduced-motion.
+ */
 export function Dialog({
     open,
     onClose,
@@ -37,8 +42,11 @@ export function Dialog({
     tone = 'accent',
     role = 'dialog',
     children,
+    body,
 }: DialogProps) {
     const panelRef = useRef<HTMLDivElement>(null);
+    const titleId = useId();
+    const descriptionId = useId();
     useFocusTrap(panelRef, open, onClose);
     if (!open) return null;
     const t = TONES[tone];
@@ -49,10 +57,11 @@ export function Dialog({
                 ref={panelRef}
                 role={role}
                 aria-modal="true"
-                aria-label={title}
+                aria-labelledby={titleId}
+                aria-describedby={description ? descriptionId : undefined}
                 tabIndex={-1}
                 className={cn(
-                    'relative box-border flex w-[min(420px,100%)] flex-col items-center gap-[14px] rounded-24 border-1 bg-surface-header p-7 text-center text-ink shadow-dialog',
+                    'relative box-border flex w-[min(420px,100%)] animate-dialog-in flex-col items-center gap-[14px] rounded-24 border-1 bg-surface-header p-7 text-center text-ink shadow-dialog motion-reduce:animate-none',
                     t.border,
                 )}
             >
@@ -67,8 +76,15 @@ export function Dialog({
                         <Icon path={iconPath} size={26} />
                     </span>
                 )}
-                <span className="font-display text-[22px] font-bold">{title}</span>
-                {description && <span className="text-[15px] text-ink-muted">{description}</span>}
+                <span id={titleId} className="font-display text-[22px] font-bold">
+                    {title}
+                </span>
+                {description && (
+                    <span id={descriptionId} className="text-[15px] text-ink-muted">
+                        {description}
+                    </span>
+                )}
+                {body}
                 {children && <div className="flex w-full flex-col gap-2 pt-[6px]">{children}</div>}
             </div>
         </div>

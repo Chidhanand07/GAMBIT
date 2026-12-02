@@ -145,6 +145,8 @@ const config: Config = {
             animation: {
                 trace: `gtrace ${v('duration-2400')} ease forwards`,
                 'nav-pill-in': `gslide ${v('duration-560')} ${v('ease-spring-nav')} 80ms backwards`,
+                /** Dialogs rise in (keyframes gdialog in globals.css, unlayered); off under reduced motion. */
+                'dialog-in': 'gdialog 180ms cubic-bezier(.2,.8,.2,1) both',
             },
             borderWidth: {
                 1: '1px',

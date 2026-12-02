@@ -23,9 +23,13 @@ export function useComputerGame(preset: ComputerSetup | null = null) {
     const board = useComputerBoard(difficulty, engine);
     const { resetBoard, maverickMove } = board;
 
+    /** Identifies the current game, for its one-time result dialog (ADR 0019). */
+    const [gameKey, setGameKey] = useState<string | null>(null);
+
     const startGame = useCallback(() => {
         const resolved = resolveColor(colorChoice);
         resetBoard(resolved);
+        setGameKey(`offline:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`);
         setPhase('playing');
         playGameStartSound();
         if (resolved === 'b') setTimeout(() => maverickMove(), OPENING_REPLY_DELAY_MS);
@@ -48,5 +52,5 @@ export function useComputerGame(preset: ComputerSetup | null = null) {
 
     const backToSetup = () => setPhase('setup');
 
-    return { phase, difficulty, setDifficulty, colorChoice, setColorChoice, startGame, backToSetup, board };
+    return { phase, gameKey, difficulty, setDifficulty, colorChoice, setColorChoice, startGame, backToSetup, board };
 }

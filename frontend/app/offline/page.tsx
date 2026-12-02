@@ -15,6 +15,7 @@ import { useComputerGame } from '@/features/offline/hooks/useComputerGame';
 import { statusOf } from '@/features/offline/game';
 import { SetupScreen } from '@/features/offline/components/SetupScreen';
 import { EngineErrorBanner, OfflineBar, OfflineControls } from '@/features/offline/components/GamePanels';
+import { OfflineResultDialog } from '@/features/offline/components/OfflineResultDialog';
 import type { Square } from 'chess.js';
 
 const DIFFICULTY_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
@@ -31,7 +32,7 @@ export default function ComputerPage() {
 function ComputerGame() {
     const searchParams = useSearchParams();
     const preset = useMemo(() => parseComputerSetup(searchParams), [searchParams]);
-    const { phase, difficulty, setDifficulty, colorChoice, setColorChoice, startGame, backToSetup, board } =
+    const { phase, gameKey, difficulty, setDifficulty, colorChoice, setColorChoice, startGame, backToSetup, board } =
         useComputerGame(preset);
     const prefs = useBoardPrefs();
     const { game, playerColor, moveHistory, thinking, gameOver, engineError } = board;
@@ -53,51 +54,62 @@ function ComputerGame() {
     const bars = { game, playerColor, difficulty, gameOver };
     const status = statusOf(game, playerColor, { resigned: board.resigned, gameOver, thinking, waking: board.waking });
     return (
-        <GameLayout
-            focus={false}
-            title="Game vs MAVERICK"
-            subtitle={`Computer · ${DIFFICULTY_LABEL[difficulty]} · you play ${playerColor === 'w' ? 'White' : 'Black'}`}
-            pills={['Unrated', 'Computer']}
-            board={
-                <>
-                    {engineError && (
-                        <EngineErrorBanner
-                            error={engineError}
-                            canRetry={board.canRetryEngine}
-                            onRetry={board.retryEngine}
+        <>
+            <GameLayout
+                focus={false}
+                title="Game vs MAVERICK"
+                subtitle={`Computer · ${DIFFICULTY_LABEL[difficulty]} · you play ${playerColor === 'w' ? 'White' : 'Black'}`}
+                pills={['Unrated', 'Computer']}
+                board={
+                    <>
+                        {engineError && (
+                            <EngineErrorBanner
+                                error={engineError}
+                                canRetry={board.canRetryEngine}
+                                onRetry={board.retryEngine}
+                            />
+                        )}
+                        <OfflineBar {...bars} position="top" />
+                        <Board
+                            fen={game.fen()}
+                            orientation={playerColor === 'w' ? 'white' : 'black'}
+                            selectedSquare={board.selectedSquare as Square | null}
+                            {...preferredBoardProps(prefs, {
+                                lastMove: board.lastMove as { from: Square; to: Square } | null,
+                                legalDestinations: board.legalMoves as Square[],
+                            })}
+                            checkSquare={checkedKingSquare(game)}
+                            onSquareClick={board.handleSquareClick}
+                        >
+                            {board.pendingPromotion && <PromotionPicker color={playerColor} onSelect={board.promote} />}
+                        </Board>
+                        <OfflineBar {...bars} position="bottom" />
+                    </>
+                }
+                aside={
+                    <>
+                        <OfflineControls
+                            status={status}
+                            gameOver={gameOver}
+                            undoDisabled={!board.canTakeBack || gameOver}
+                            onUndo={board.undoMove}
+                            onResign={board.resign}
+                            onNewGame={backToSetup}
+                            onRematch={startGame}
                         />
-                    )}
-                    <OfflineBar {...bars} position="top" />
-                    <Board
-                        fen={game.fen()}
-                        orientation={playerColor === 'w' ? 'white' : 'black'}
-                        selectedSquare={board.selectedSquare as Square | null}
-                        {...preferredBoardProps(prefs, {
-                            lastMove: board.lastMove as { from: Square; to: Square } | null,
-                            legalDestinations: board.legalMoves as Square[],
-                        })}
-                        checkSquare={checkedKingSquare(game)}
-                        onSquareClick={board.handleSquareClick}
-                    >
-                        {board.pendingPromotion && <PromotionPicker color={playerColor} onSelect={board.promote} />}
-                    </Board>
-                    <OfflineBar {...bars} position="bottom" />
-                </>
-            }
-            aside={
-                <>
-                    <OfflineControls
-                        status={status}
-                        gameOver={gameOver}
-                        undoDisabled={!board.canTakeBack || gameOver}
-                        onUndo={board.undoMove}
-                        onResign={board.resign}
-                        onNewGame={backToSetup}
-                        onRematch={startGame}
-                    />
-                    <MoveList moves={moveHistory} scrollRef={moveListRef} className="flex-1" />
-                </>
-            }
-        />
+                        <MoveList moves={moveHistory} scrollRef={moveListRef} className="flex-1" />
+                    </>
+                }
+            />
+            <OfflineResultDialog
+                gameKey={gameKey}
+                game={game}
+                playerColor={playerColor}
+                resigned={board.resigned}
+                gameOver={gameOver}
+                onRematch={startGame}
+                onNewGame={backToSetup}
+            />
+        </>
     );
 }

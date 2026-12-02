@@ -41,6 +41,7 @@ let replies: string[]
 beforeEach(() => {
     jest.useFakeTimers()
     jest.clearAllMocks()
+    localStorage.clear()
     replies = ['e7e5', 'b8c6', 'g8f6']
     fetchMock = jest.fn(async () => jsonResponse({ uci: replies.shift() }))
     warmUps = jest.fn(async () => jsonResponse({ ready: true }))
@@ -53,6 +54,8 @@ afterEach(() => {
 })
 
 const click = (el: Element) => fireEvent.click(el)
+/** Closes the end-of-game result dialog (ADR 0019) the way a player would, with Esc. */
+const dismissResult = () => fireEvent.keyDown(document, { key: 'Escape' })
 const squares = (c: HTMLElement) => Array.from(c.querySelectorAll('[data-square]')) as HTMLElement[]
 const square = (c: HTMLElement, sq: string) => c.querySelector(`[data-square="${sq}"]`) as HTMLElement
 const isSelected = (el: HTMLElement) => el.getAttribute('aria-pressed') === 'true'
@@ -199,6 +202,7 @@ describe('playing as white', () => {
         expect(screen.getByText('No moves yet.')).toBeInTheDocument()
         click(screen.getByRole('button', { name: /Resign/ }))
         expect(sounds.playGameEndSound).toHaveBeenCalledWith(false)
+        dismissResult()
         // Was: a "Game Over" overlay on the board with Rematch / New Setup.
         expect(screen.getByText('You resigned')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Rematch' })).toBeInTheDocument()
@@ -211,6 +215,7 @@ describe('playing as white', () => {
     test('Rematch restarts the game', () => {
         start()
         click(screen.getByRole('button', { name: /Resign/ }))
+        dismissResult()
         click(screen.getByRole('button', { name: 'Rematch' }))
         expect(screen.queryByText('You resigned')).toBeNull()
         expect(screen.queryByRole('button', { name: 'Rematch' })).toBeNull()
