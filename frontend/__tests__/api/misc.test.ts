@@ -7,7 +7,7 @@ import { GET as notifications } from '@/app/api/notifications/route'
 import { PUT as markAllRead } from '@/app/api/notifications/read/route'
 import { GET as leaderboard } from '@/app/api/leaderboard/route'
 import { GET as leaderboardMe } from '@/app/api/leaderboard/me/route'
-import { POST as maverickMove } from '@/app/api/maverick-move/route'
+import { GET as wakeEngine, POST as maverickMove } from '@/app/api/maverick-move/route'
 import { db, req, json, resetHarness, signInWithCookie, uid } from '../helpers/routeHarness'
 
 beforeEach(() => {
@@ -164,7 +164,7 @@ describe('POST /api/maverick-move', () => {
             const fetchMock = okEngine()
             if (value === undefined) delete process.env.ENGINE_SHARED_SECRET
             else process.env.ENGINE_SHARED_SECRET = value
-            expect(await json(await post({ fen }))).toEqual({ status: 503, body: { error: 'Engine not configured' } })
+            expect(await json(await post({ fen }))).toEqual({ status: 503, body: { error: 'Engine not configured', code: 'engine_unconfigured' } })
             expect(fetchMock).not.toHaveBeenCalled()
         })
 
@@ -198,7 +198,7 @@ describe('POST /api/maverick-move', () => {
         jest.spyOn(global, 'fetch')
             .mockResolvedValueOnce(new Response('bad fen', { status: 400 }))
             .mockResolvedValueOnce(new Response('boom', { status: 500 }))
-        expect(await json(await post({ fen }))).toEqual({ status: 400, body: { error: 'Engine error', detail: 'bad fen' } })
+        expect(await json(await post({ fen }))).toEqual({ status: 400, body: { error: 'Engine error', detail: 'bad fen', code: 'engine_error' } })
         expect((await post({ fen })).status).toBe(502)
     })
 
@@ -225,7 +225,97 @@ describe('POST /api/maverick-move', () => {
 
     test('engine unreachable → 502', async () => {
         jest.spyOn(global, 'fetch').mockRejectedValue(new Error('ECONNREFUSED'))
-        expect(await json(await post({ fen }))).toEqual({ status: 502, body: { error: 'Engine unreachable', detail: 'ECONNREFUSED' } })
+        expect(await json(await post({ fen }))).toEqual({
+            status: 502,
+            body: { error: 'Engine unreachable', detail: 'ECONNREFUSED', code: 'engine_unreachable' },
+        })
+    })
+
+    describe('a missing or sleeping engine [ADR 0009]', () => {
+        const saved = { ...process.env }
+        afterEach(() => {
+            process.env = { ...saved }
+        })
+        const moveResponse = () => new Response(JSON.stringify({ uci: 'e2e4', san: 'e4' }), { status: 200 })
+        const timeout = () => Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' })
+
+        test("Render's 404 for a missing service (production): engine_not_found, not the raw \"Not Found\", and a log naming GAMBIT_ENGINE_URL", async () => {
+            const errorLog = jest.spyOn(console, 'error').mockImplementation(() => {})
+            jest.spyOn(global, 'fetch').mockResolvedValue(
+                new Response('Not Found\n', { status: 404, headers: { 'x-render-routing': 'no-server' } }),
+            )
+            expect(await json(await post({ fen }))).toEqual({ status: 502, body: { error: 'Engine not found', code: 'engine_not_found' } })
+            expect(errorLog.mock.calls[0][0]).toMatch(/GAMBIT_ENGINE_URL.*x-render-routing: no-server|x-render-routing: no-server.*GAMBIT_ENGINE_URL/)
+        })
+
+        test('a trailing slash on GAMBIT_ENGINE_URL does not produce //computer-move', async () => {
+            const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(moveResponse())
+            process.env.GAMBIT_ENGINE_URL = 'https://gambit-engine.onrender.com//'
+            await post({ fen })
+            expect(fetchMock.mock.calls[0][0]).toBe('https://gambit-engine.onrender.com/computer-move')
+        })
+
+        test('every attempt is bounded by a timeout signal', async () => {
+            const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(moveResponse())
+            await post({ fen })
+            expect((fetchMock.mock.calls[0][1] as RequestInit).signal).toBeInstanceOf(AbortSignal)
+        })
+
+        test("the proxy's 502/504 while the instance boots: one attempt, 504 engine_waking with Retry-After", async () => {
+            for (const status of [502, 504]) {
+                const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce(new Response('Bad Gateway', { status }))
+                const res = await post({ fen })
+                expect(res.status).toBe(504)
+                expect(res.headers.get('Retry-After')).toBe('10')
+                expect(await res.json()).toEqual({ error: 'Engine waking up', code: 'engine_waking' })
+                expect(fetchMock).toHaveBeenCalledTimes(1)
+                fetchMock.mockRestore()
+            }
+        })
+
+        test('an attempt that times out (cold start): 504 engine_waking; the page retries, not the route', async () => {
+            const fetchMock = jest.spyOn(global, 'fetch').mockRejectedValue(timeout())
+            const res = await post({ fen })
+            expect(res.status).toBe(504)
+            expect(await res.json()).toEqual({ error: 'Engine waking up', code: 'engine_waking' })
+            expect(fetchMock).toHaveBeenCalledTimes(1)
+        })
+
+        test('the request path and method come from the shared engine contract', async () => {
+            const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(moveResponse())
+            const routes = jest.requireActual('../../lib/server/engineRoutes.data.json')
+            await post({ fen })
+            const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+            expect(url).toBe(`http://engine.test${routes.computerMove.path}`)
+            expect(init.method).toBe(routes.computerMove.method)
+            expect(routes).toEqual(jest.requireActual('../../../shared/engine-routes.json'))
+        })
+
+        test('the engine refuses the key (secret mismatch): engine_rejected, logged, never retried', async () => {
+            const errorLog = jest.spyOn(console, 'error').mockImplementation(() => {})
+            const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{"detail":"Forbidden"}', { status: 403 }))
+            expect(await json(await post({ fen }))).toEqual({ status: 502, body: { error: 'Engine refused the request', code: 'engine_rejected' } })
+            expect(fetchMock).toHaveBeenCalledTimes(1)
+            expect(errorLog.mock.calls[0][0]).toContain('ENGINE_SHARED_SECRET')
+        })
+    })
+})
+
+describe('GET /api/maverick-move (wake the engine) [ADR 0009]', () => {
+    const get = () => wakeEngine(new Request('http://localhost/api/maverick-move'))
+
+    test("pings the engine's public /health without the shared secret", async () => {
+        const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{"status":"ok"}', { status: 200 }))
+        expect(await json(await get())).toEqual({ status: 200, body: { ready: true } })
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+        expect(url).toBe('http://engine.test/health')
+        expect(JSON.stringify(init)).not.toContain('test-engine-secret')
+    })
+
+    test('an engine that is down or asleep: ready false, never an error', async () => {
+        jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(new Response('', { status: 404 }))
+        expect(await json(await get())).toEqual({ status: 200, body: { ready: false } })
+        expect(await json(await get())).toEqual({ status: 200, body: { ready: false } })
     })
 })
 
