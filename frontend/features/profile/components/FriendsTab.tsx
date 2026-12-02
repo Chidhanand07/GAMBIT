@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/design/cn';
@@ -16,12 +17,14 @@ function Person({ player }: { player: ProfileSummary }) {
     const name = player.display_name || player.username;
     return (
         <>
-            <span
-                aria-hidden="true"
-                className="box-content flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-1.5 border-line bg-bg-base font-display font-bold text-accent"
-            >
-                {name.charAt(0).toUpperCase()}
-            </span>
+            <Avatar
+                name={player.display_name}
+                username={player.username}
+                userId={player.id}
+                src={player.avatar_url}
+                size="md"
+                tone="surface"
+            />
             <span className="flex flex-1 flex-col">
                 <Link href={profileHref(player.username)} className="font-semibold no-underline">
                     {name}

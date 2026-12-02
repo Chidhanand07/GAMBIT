@@ -40,6 +40,7 @@ const userView = (profile: NavProfile) => {
     const name = profile.display_name || profile.username;
     return {
         name,
+        id: profile.id,
         avatarUrl: profile.avatar_url,
         ratingLabel: `${Math.round(profile.rating_rapid ?? DEFAULT_RAPID_RATING)} rapid`,
         profileHref: `/profile/${profile.username}`,

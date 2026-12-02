@@ -78,7 +78,7 @@ export function HeaderAccount({ user, onlineCount, notifications, onSignOut, nav
                 onClick={() => toggle('account')}
                 className="flex min-h-[44px] items-center gap-[10px] rounded-pill border-1 border-line bg-surface py-1 pl-1 pr-[14px] text-ink"
             >
-                <Avatar name={user.name} src={user.avatarUrl} />
+                <Avatar name={user.name} userId={user.id} src={user.avatarUrl} />
                 <span className="text-[14px] font-semibold">{user.name}</span>
                 <Icon name="chevronDown" size={16} strokeWidth={2} />
             </button>

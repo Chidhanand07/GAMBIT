@@ -12,7 +12,14 @@ export function FriendRow({ friend }: { friend: LobbyFriend }) {
     const reachable = friend.status !== 'offline';
     return (
         <div className="flex items-center gap-[14px] rounded-14 border-1 border-line-subtle bg-bg-base px-3 py-[10px]">
-            <Avatar name={name} src={friend.avatar_url} size="md" tone="surface" status={friend.status} />
+            <Avatar
+                name={name}
+                username={friend.username}
+                src={friend.avatar_url}
+                size="md"
+                tone="surface"
+                status={friend.status}
+            />
             <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-semibold">{name}</span>
                 <span className="text-[13px] text-ink-muted">

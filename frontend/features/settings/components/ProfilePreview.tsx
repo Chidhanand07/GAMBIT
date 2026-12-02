@@ -1,7 +1,7 @@
 import { experienceLabel, playingStyleLabel } from '@/lib/profile/fields';
 import type { ProfileFieldValues } from '../hooks/useProfileSettings';
 import { PreviewCard, PreviewChip } from './PreviewCard';
-import { ProfileAvatar } from './ProfileAvatar';
+import { Avatar } from '@/components/ui/Avatar';
 
 interface ProfilePreviewProps {
     username: string;
@@ -23,7 +23,7 @@ export function ProfilePreview({ username, values, avatarUrl }: ProfilePreviewPr
     return (
         <PreviewCard>
             <div className="flex items-center gap-[14px]">
-                <ProfileAvatar name={name} src={avatarUrl} size={56} />
+                <Avatar name={name} src={avatarUrl} px={56} />
                 <div className="flex min-w-0 flex-col">
                     <span className="font-display text-[22px] font-bold [overflow-wrap:anywhere]">{name}</span>
                     <span className="text-[13px] text-ink-muted">

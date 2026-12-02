@@ -1,6 +1,6 @@
 # 0012. One shared default avatar
 
-- Status: accepted
+- Status: superseded by ADR 0021 (initials avatar)
 - Date: 2026-12-03
 
 ## Context

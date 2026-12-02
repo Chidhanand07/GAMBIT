@@ -9,7 +9,7 @@ import {
 } from '@/lib/profile/fields';
 import type { ProfileFieldKey, ProfileSettingsForm } from '../hooks/useProfileSettings';
 import type { SettingsProfile } from '../types';
-import { ProfileAvatar } from './ProfileAvatar';
+import { Avatar } from '@/components/ui/Avatar';
 import { FIELD, HINT, INPUT } from './styles';
 
 const BIO_MAX = 160;
@@ -28,7 +28,7 @@ function AvatarRow({ profile, form }: { profile: SettingsProfile; form: ProfileS
                 disabled={form.avatarUploading}
                 className="rounded-full border-0 bg-transparent p-0 disabled:opacity-60"
             >
-                <ProfileAvatar name={name} src={form.avatarUrl} size={72} />
+                <Avatar name={name} src={form.avatarUrl} px={72} />
             </button>
             <input
                 ref={form.fileInputRef}

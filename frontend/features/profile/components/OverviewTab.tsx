@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Avatar } from '@/components/ui/Avatar';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/design/cn';
 import {
@@ -52,28 +53,19 @@ interface FriendsCardProps {
 }
 
 /** Dot colour per status (Profile.dc.html: green, amber, grey). */
-const STATUS_DOT: Readonly<Record<PresenceStatus, string>> = {
-    online: 'bg-success',
-    away: 'bg-accent',
-    offline: 'bg-ink-disabled',
-};
-
 function FriendLine({ friend, status }: { friend: Friend; status: PresenceStatus }) {
     const name = friend.display_name || friend.username;
     return (
         <div className="flex items-center gap-3">
-            <span
-                aria-hidden="true"
-                className="relative box-content flex h-9 w-9 items-center justify-center rounded-full border-1.5 border-line bg-bg-base font-bold text-accent"
-            >
-                {name.charAt(0).toUpperCase()}
-                <span
-                    className={cn(
-                        'absolute -bottom-px -right-px h-[10px] w-[10px] rounded-full border-2 border-surface',
-                        STATUS_DOT[status],
-                    )}
-                />
-            </span>
+            <Avatar
+                name={name}
+                username={friend.username}
+                userId={friend.id}
+                src={friend.avatar_url}
+                size="sm"
+                tone="surface"
+                status={status}
+            />
             <Link href={profileHref(friend.username)} className="flex-1 font-medium no-underline">
                 {name}
             </Link>

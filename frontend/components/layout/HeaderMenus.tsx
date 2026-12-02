@@ -28,7 +28,7 @@ export function AccountMenu({ user, routes, onSignOut, ...shell }: AccountMenuPr
     return (
         <Popover label="Account" {...shell}>
             <div className="flex items-center gap-3 px-3 pb-[10px] pt-2">
-                <Avatar name={user.name} src={user.avatarUrl} size="md" />
+                <Avatar name={user.name} userId={user.id} src={user.avatarUrl} size="md" />
                 <span className="flex min-w-0 flex-col">
                     <span className="truncate font-semibold">{user.name}</span>
                     <span className="text-[13px] text-ink-muted">{user.ratingLabel}</span>

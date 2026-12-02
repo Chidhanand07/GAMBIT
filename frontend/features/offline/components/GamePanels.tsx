@@ -31,6 +31,7 @@ export function OfflineBar({ game, playerColor, difficulty, position, gameOver }
     return (
         <PlayerBar
             name={isPlayer ? 'You' : 'MAVERICK'}
+            bot={!isPlayer}
             rating={isPlayer ? null : difficulty}
             side={side === 'w' ? 'white' : 'black'}
             active={!gameOver && game.turn() === side}
