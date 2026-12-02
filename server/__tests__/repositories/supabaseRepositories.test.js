@@ -110,6 +110,11 @@ describe('gamesRepository', () => {
     });
 });
 
+test('movesRepository.deleteAfter drops the rows after the kept plies of one game [TAKEBACK]', async () => {
+    const { table, ops } = await run(createMovesRepository(supabase).deleteAfter('g1', 4));
+    expect([table, ops]).toEqual(['moves', [['delete'], ['eq', 'game_id', 'g1'], ['gt', 'move_number', 4]]]);
+});
+
 test('movesRepository.insert / messagesRepository.insert', async () => {
     const row = { a: 1 };
     const moves = await run(createMovesRepository(supabase).insert(row));
@@ -181,12 +186,28 @@ describe('profilesRepository', () => {
 describe('gameResultsRepository [RATING-ATOMIC]', () => {
     test('applyGameResult calls apply_game_result with the p_-prefixed arguments and returns its result', async () => {
         supabase.queue('rpc:apply_game_result', { data: 'applied', error: null });
-        const white = { old_rating: 1500, old_rd: 100, old_vol: 0.06, old_games_played: 10, new_rating: 1510, new_rd: 95, new_vol: 0.06 };
+        const white = {
+            old_rating: 1500,
+            old_rd: 100,
+            old_vol: 0.06,
+            old_games_played: 10,
+            new_rating: 1510,
+            new_rd: 95,
+            new_vol: 0.06,
+        };
         const black = { ...white, new_rating: 1490 };
         const repo = createGameResultsRepository(supabase);
 
         const { table, ops, result } = await run(
-            repo.applyGameResult({ gameId: 'g', whiteId: 'w', blackId: 'b', result: 'white', ratingField: 'rating_rapid', white, black }),
+            repo.applyGameResult({
+                gameId: 'g',
+                whiteId: 'w',
+                blackId: 'b',
+                result: 'white',
+                ratingField: 'rating_rapid',
+                white,
+                black,
+            }),
         );
 
         expect(table).toBe('rpc:apply_game_result');
@@ -214,11 +235,37 @@ describe('notificationsRepository', () => {
         repo = createNotificationsRepository(supabase);
     });
 
-    test.each([
-        ['insert', [{ type: 't' }], [['insert', { type: 't' }]]],
-    ])('%s', async (name, args, expected) => {
+    test.each([['insert', [{ type: 't' }], [['insert', { type: 't' }]]]])('%s', async (name, args, expected) => {
         const { table, ops } = await run(repo[name](...args));
         expect(table).toBe('notifications');
         expect(ops).toEqual(expected);
+    });
+});
+
+describe('preferencesRepository [F-140]', () => {
+    const { createPreferencesRepository } = require('../../src/repositories/preferencesRepository');
+
+    test('findByUserIds reads only the enforced columns of the given users', async () => {
+        const { table, ops } = await run(createPreferencesRepository(supabase).findByUserIds(['a', 'b']));
+        expect(table).toBe('user_preferences');
+        expect(ops).toEqual([
+            ['select', 'user_id, challenge_policy, allow_spectators, notify_challenges, notify_game_results, notify_your_turn, premoves, allow_takebacks'],
+            ['in', 'user_id', ['a', 'b']],
+        ]);
+    });
+});
+
+describe('friendshipsRepository [F-140]', () => {
+    const { createFriendshipsRepository } = require('../../src/repositories/friendshipsRepository');
+
+    test('findAcceptedBetween: an accepted friendship in either direction', async () => {
+        const { table, ops } = await run(createFriendshipsRepository(supabase).findAcceptedBetween('a', 'b'));
+        expect(table).toBe('friendships');
+        expect(ops).toEqual([
+            ['select', 'id'],
+            ['eq', 'status', 'accepted'],
+            ['or', 'and(requester_id.eq.a,addressee_id.eq.b),and(requester_id.eq.b,addressee_id.eq.a)'],
+            ['limit', 1],
+        ]);
     });
 });

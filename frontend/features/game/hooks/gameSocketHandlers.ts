@@ -1,9 +1,11 @@
 // Handlers for the server events the game page listens to: the 13 legacy ones in their original
-// registration order, then `move_rejected` (the server refused our move; a resync follows).
+// registration order, then `move_rejected` (the server refused our move; a resync follows), then
+// the requests between the players (requestSocketHandlers: draw offers).
 // Built once per join (useGameSocket); render-dependent fields are read from `ctx` when an event arrives.
 import type { Dispatch, MutableRefObject } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { Chess, Square } from 'chess.js';
+import { onRejected } from '@/lib/socket/ack';
 import { playGameEndSound } from '@/lib/sounds';
 import type { SeatColor } from '@/types/game';
 import type {
@@ -20,6 +22,7 @@ import type {
 } from '@/types/socket';
 import type { GameAction } from '../state/gameReducer';
 import { playMoveSoundFor } from '../utils/moveEffects';
+import { requestHandlerList, requestsSyncedFrom } from './requestSocketHandlers';
 
 /** Clocks and flags are optional here so older payloads (and tests) without them still type-check. */
 type MoveMadeEvent = Omit<MoveMadePayload, 'whiteMs' | 'blackMs' | 'flags' | 'captured' | 'move'> & {
@@ -47,14 +50,30 @@ export interface SocketHandlerContext {
     lastProcessedFenRef: MutableRefObject<string | null>;
     markDisconnected: (timeoutSeconds: number) => void;
     markReconnected: () => void;
+    /** Shows the player a short note (an info toast), e.g. "Draw declined". */
+    inform?: (message: string) => void;
 }
+
+/** The server's refusal when a player of this game turned "Allow spectators" off (ADR F-140). */
+export const SPECTATING_OFF = 'spectating_off';
 
 /**
  * Re-emitted on every (re)connect; the server treats re-joins as idempotent. The server
  * already knows who we are from the handshake token, so nothing identifies the user here.
+ * A spectator the players do not allow is sent back to the lobby.
  */
-export function joinGameRoom(socket: Socket, gameId: string): void {
-    socket.emit('join_game', gameId);
+export function joinGameRoom(socket: Socket, gameId: string, router?: { push: (href: string) => void }): void {
+    if (!router) {
+        socket.emit('join_game', gameId);
+        return;
+    }
+    socket.emit(
+        'join_game',
+        gameId,
+        onRejected((code) => {
+            if (code === SPECTATING_OFF) router.push('/lobby');
+        }),
+    );
 }
 
 /** Leaving the page stops watching; the server ignores it for a player's own game (F-130). */
@@ -82,6 +101,7 @@ function onGameStateSync(ctx: SocketHandlerContext) {
             clockActive: data.clockActive,
             spectators: data.spectators,
         });
+        ctx.dispatch(requestsSyncedFrom(data));
         ctx.clockSyncedRef.current = true;
     };
 }
@@ -194,7 +214,7 @@ function handlerList(ctx: SocketHandlerContext, expiry: RematchExpiry): Array<[s
             () => {
                 // Fires on initial connect AND on every reconnect.
                 dispatch({ type: 'connectionChanged', connected: true });
-                joinGameRoom(ctx.socket, ctx.gameId);
+                joinGameRoom(ctx.socket, ctx.gameId, ctx.router);
             },
         ],
         ['game_state_sync', onGameStateSync(ctx)],
@@ -225,5 +245,6 @@ function handlerList(ctx: SocketHandlerContext, expiry: RematchExpiry): Array<[s
                 if (data.game_id === ctx.gameId) dispatch({ type: 'spectatorsChanged', count: data.count });
             },
         ],
+        ...requestHandlerList(ctx),
     ];
 }

@@ -1,12 +1,15 @@
 // The user's play preferences (design/Settings.dc.html "Board & pieces" and "Gameplay"): the
 // shape, defaults and a defensive parse of whatever a SettingsStore hands back.
 import type { BoardTheme } from '@/components/chess/boardStyles';
+import { DEFAULT_PIECE_SET, PIECE_SETS, type PieceSet } from '@/components/chess/pieceSets';
 import type { SpeedBucket } from '@/types/timeControl';
 
 export type PieceAnimation = 'off' | 'fast' | 'smooth';
 
 export interface UserSettings {
     boardTheme: BoardTheme;
+    /** "Piece set": Gambit, Classic or Line art (ADR F-147). */
+    pieceSet: PieceSet;
     showCoordinates: boolean;
     highlightLegalMoves: boolean;
     highlightLastMove: boolean;
@@ -14,8 +17,12 @@ export interface UserSettings {
     moveSounds: boolean;
     /** Pre-selected in the lobby. */
     defaultTimeControl: SpeedBucket;
+    /** Queue a move while it is the opponent's turn (live games, ADR F-153). */
+    premoves: boolean;
     autoQueen: boolean;
     confirmResignDraw: boolean;
+    /** Opponents may ask to take back a move (declared to the game server per game, ADR F-152). */
+    allowTakebacks: boolean;
 }
 
 /**
@@ -24,14 +31,17 @@ export interface UserSettings {
  */
 export const DEFAULT_SETTINGS: Readonly<UserSettings> = {
     boardTheme: 'maple',
+    pieceSet: DEFAULT_PIECE_SET,
     showCoordinates: false,
     highlightLegalMoves: true,
     highlightLastMove: true,
     pieceAnimation: 'smooth',
     moveSounds: true,
     defaultTimeControl: 'blitz',
+    premoves: false,
     autoQueen: true,
     confirmResignDraw: true,
+    allowTakebacks: false,
 };
 
 export const BOARD_THEMES: readonly BoardTheme[] = ['maple', 'green', 'slate', 'walnut'];
@@ -50,8 +60,10 @@ const BOOLEAN_KEYS: readonly BooleanSetting[] = [
     'highlightLegalMoves',
     'highlightLastMove',
     'moveSounds',
+    'premoves',
     'autoQueen',
     'confirmResignDraw',
+    'allowTakebacks',
 ];
 
 function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -64,6 +76,7 @@ export function parseSettings(raw: unknown): UserSettings {
     const out: UserSettings = {
         ...DEFAULT_SETTINGS,
         boardTheme: pick(src.boardTheme, BOARD_THEMES, DEFAULT_SETTINGS.boardTheme),
+        pieceSet: pick(src.pieceSet, PIECE_SETS, DEFAULT_SETTINGS.pieceSet),
         pieceAnimation: pick(src.pieceAnimation, PIECE_ANIMATIONS, DEFAULT_SETTINGS.pieceAnimation),
         defaultTimeControl: pick(src.defaultTimeControl, TIME_CONTROLS, DEFAULT_SETTINGS.defaultTimeControl),
     };
