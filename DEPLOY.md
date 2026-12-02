@@ -650,6 +650,12 @@ The script runs `supabase db diff --remote --schema public` (`--linked` on CLI 2
 
 > Not yet verified: the script and workflow follow the Supabase CLI v3.1.0 reference but have not been run against a real project. Confirm the first manual run before relying on the schedule.
 
+### 9a. Unapplied migrations (`npm run db:drift`, local only)
+
+Schema drift (above) compares table definitions. `npm run db:drift` answers a narrower question: is every file in `supabase/migrations` recorded as applied in the linked database, and is nothing recorded there that the repo lacks? It runs `supabase migration list --remote` (read-only) and exits `0` in sync, `1` on drift, `2` when it cannot check.
+
+It runs **only on a developer machine**, never in CI against production (ADR 0003). Steps, what each result means, and what to do about drift: [docs/runbooks/migration-drift.md](docs/runbooks/migration-drift.md).
+
 ---
 
 ## 10. Re-run Stored Game Reviews (after the evaluation-perspective fix)
