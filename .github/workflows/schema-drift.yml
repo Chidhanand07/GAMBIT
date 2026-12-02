@@ -57,7 +57,9 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: steps.secrets.outputs.configured == 'true'
         with:
-          version: latest
+          # Pinned: `latest` asks the GitHub API for the newest release on every run and fails the
+          # job when that call is rate-limited. Bump deliberately (parity.yml pins its own).
+          version: 3.5.0
       - name: Compare the linked project with supabase/migrations
         if: steps.secrets.outputs.configured == 'true'
         run: scripts/schema-drift.sh
