@@ -15,19 +15,36 @@ export const dynamic = 'force-dynamic';
 const HTTP_BAD_REQUEST = 400;
 const HTTP_SERVER_ERROR = 500;
 
+/** Defaults standing in for a row that could not be read or mapped (ADR 0002). */
+function unavailable(stage: 'read' | 'map', cause: { code?: string; message?: string }) {
+    // Structured, one object per failure: stage, Postgres/PostgREST code and message; no user data.
+    console.error('[api/settings] preferences unavailable, serving the defaults', {
+        event: 'preferences_unavailable',
+        stage,
+        code: cause.code ?? null,
+        message: cause.message ?? String(cause),
+    });
+    return NextResponse.json({ ...toPreferencesPayload(null), unavailable: true });
+}
+
 // GET /api/settings — my preferences; `stored: false` (and the defaults) until I first save.
-// Fails soft (ADR F-171): when the row cannot be read (e.g. user_preferences is missing because a
-// migration was not applied), the defaults come back marked `unavailable`, never a 500.
+// Fails soft (ADR 0002): when the row cannot be read (missing table, RLS, network) or cannot be
+// mapped, the defaults come back with `stored: false` and `unavailable: true`, never a 500.
 export async function GET() {
     const auth = await requireUser();
     if (!auth.ok) return auth.response;
 
-    const { data, error } = await getOwnPreferences(await createUserClient(), auth.userId);
-    if (error) {
-        console.warn('[api/settings] preferences unavailable, serving the defaults:', error.message);
-        return NextResponse.json({ ...toPreferencesPayload(null), unavailable: true });
+    try {
+        const { data, error } = await getOwnPreferences(await createUserClient(), auth.userId);
+        if (error) return unavailable('read', error);
+        try {
+            return NextResponse.json(toPreferencesPayload(data as Record<string, unknown> | null));
+        } catch (e) {
+            return unavailable('map', e as Error);
+        }
+    } catch (e) {
+        return unavailable('read', e as Error);
     }
-    return NextResponse.json(toPreferencesPayload(data as Record<string, unknown> | null));
 }
 
 // PATCH /api/settings — body { play?, notifications?, privacy?, security? }; omitted keys are kept.
