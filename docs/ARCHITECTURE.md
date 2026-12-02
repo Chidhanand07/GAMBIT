@@ -6,7 +6,7 @@ Three deployable services plus Supabase:
 |---|---|---|---|
 | `frontend/` | Next.js 16 App Router, React 19, TypeScript | Vercel | UI; route handlers for auth, profile, friends, notifications, game history, private-game creation, leaderboard, the computer opponent proxy |
 | `server/` | Node 26, Express 5, Socket.IO, CommonJS | Northflank | Live games: socket identity, matchmaking, moves, clocks, results, rating, review trigger, chat, challenges and rematches |
-| `chess-engine/` | FastAPI, python-chess, Stockfish, PyTorch | Render | Position analysis, full-game review (writes the review columns), the MAVERICK computer opponent |
+| `chess-engine/` | FastAPI, python-chess, Stockfish, numpy (style model) | Render | Position analysis, full-game review (writes the review columns), the MAVERICK computer opponent |
 | `supabase/` | Postgres + Auth | Supabase | Persistent data, RLS, `public.apply_game_result`; schema changes only via `supabase migration new` (SEC-08) |
 
 The rules every change must follow are in [`docs/ENGINEERING_RULES.md`](ENGINEERING_RULES.md).
