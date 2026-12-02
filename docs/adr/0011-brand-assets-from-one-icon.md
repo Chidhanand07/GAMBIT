@@ -1,6 +1,6 @@
 # 0011. Brand assets are generated from one icon file and committed
 
-- Status: accepted
+- Status: superseded by ADR 0020 (flat brand mark)
 - Date: 2026-12-03
 
 ## Context

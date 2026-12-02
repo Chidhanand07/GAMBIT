@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { LogoTile } from '@/components/ui/KnightMark';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { HeaderAccount } from './HeaderAccount';
 import type { HeaderNav, HeaderRoutes, HeaderSession } from './headerTypes';
 import { NavPill } from './NavPill';
@@ -9,7 +9,7 @@ import { NavPill } from './NavPill';
 function HeaderLogo({ href }: { href: string }) {
     return (
         <Link href={href} className="flex min-h-[44px] items-center gap-3 text-ink no-underline hover:text-ink">
-            <LogoTile />
+            <BrandMark priority />
             <span className="flex flex-col leading-[1.1]">
                 <span className="font-display text-[22px] font-bold tracking-[-0.02em]">Gambit</span>
                 <span className="text-[12px] font-medium text-ink-muted">Chess, perfected.</span>
