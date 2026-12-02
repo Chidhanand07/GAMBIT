@@ -18,6 +18,8 @@ const FILES = [
         'time-control.json',
         ['server/src/domain/timeControl.data.json', 'frontend/lib/chess/timeControl.data.json'],
     ],
+    // The engine endpoints the web app calls (ADR 0009): contract-tested on both sides.
+    ['engine-routes.json', ['frontend/lib/server/engineRoutes.data.json', 'chess-engine/engine_routes.json']],
 ];
 
 /** The file's content, or null when it does not exist (one read, no exists-then-read race). */
