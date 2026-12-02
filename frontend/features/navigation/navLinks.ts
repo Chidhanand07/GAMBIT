@@ -7,6 +7,20 @@ export const NAV_LINKS: readonly NavPillLink[] = [
     { key: 'analysis', href: '/analysis', label: 'Analysis' },
 ];
 
+/** Where the header logo goes (ADR 0022): the lobby once signed in, else the landing. */
+export function homeHref(signedIn: boolean): string {
+    return signedIn ? '/lobby' : '/';
+}
+
+/**
+ * The logo's target: the server's answer (rendered with the page, so it never flashes) until the
+ * profile has loaded in the browser, then the browser's, which only differs when the server
+ * check timed out.
+ */
+export function logoHref(serverSignedIn: boolean, profileLoading: boolean, hasProfile: boolean): string {
+    return homeHref(profileLoading ? serverSignedIn : hasProfile);
+}
+
 export const HEADER_ROUTES: HeaderRoutes = {
     home: '/',
     signIn: '/login',

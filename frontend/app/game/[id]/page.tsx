@@ -5,6 +5,7 @@ import { BoardTools } from '@/features/game/components/BoardTools';
 import { ConfirmDialogs } from '@/features/game/components/ConfirmDialogs';
 import { FocusActions } from '@/features/game/components/GameActions';
 import { GameLayout } from '@/features/game/components/GameLayout';
+import { LiveResultDialog } from '@/features/game/components/LiveResultDialog';
 import { BoardArea, gameActions, SidePanels } from '@/features/game/components/GameScreenSections';
 import RematchPrompt from '@/features/game/components/RematchPrompt';
 import { useGameScreen } from '@/features/game/hooks/useGameScreen';
@@ -39,6 +40,7 @@ export default function GamePage(props: { params: Promise<{ id: string }> }) {
                 onConfirmDraw={controls.onConfirmDraw}
                 onCancel={controls.onCancelConfirm}
             />
+            <LiveResultDialog gameId={params.id} screen={screen} />
             {state.rematchState === 'received' && (
                 <RematchPrompt
                     fromUser={state.rematchFromUser}

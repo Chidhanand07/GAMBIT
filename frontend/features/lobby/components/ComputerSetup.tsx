@@ -3,6 +3,7 @@ import { Card } from '@/components/ui/Card';
 import { computerSetupHref } from '@/features/offline/setupParams';
 import type { ColorChoice, Difficulty } from '@/features/offline/types';
 import { MaverickChoices } from '@/features/offline/components/MaverickChoices';
+import { WakeMaverick } from '@/features/offline/components/WakeMaverick';
 import { StagePanelHeader } from './StagePanelHeader';
 
 interface ComputerSetupProps {
@@ -17,6 +18,7 @@ interface ComputerSetupProps {
 export function ComputerSetup({ difficulty, side, onDifficulty, onSide, onClose }: ComputerSetupProps) {
     return (
         <Card className="flex flex-col gap-[14px]">
+            <WakeMaverick />
             <StagePanelHeader
                 title="Play MAVERICK"
                 subtitle="Your personal style bot, trained on your own games."

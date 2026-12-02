@@ -5,17 +5,17 @@ import { playGameEndSound } from '@/lib/sounds';
 import { playerMoveCount, undoToPlayerTurn } from '../game';
 import type { Difficulty, Side } from '../types';
 import { useChessPosition } from './useChessPosition';
-import { useMaverickMove } from './useMaverickMove';
+import { useMaverickMove, type EngineLink } from './useMaverickMove';
 import { usePlayerInput } from './usePlayerInput';
 
 /** Board state, player input, takeback and resign for one game against MAVERICK. */
-export function useComputerBoard(difficulty: Difficulty) {
+export function useComputerBoard(difficulty: Difficulty, engineLink: EngineLink) {
     const { game, moveHistory, lastMove, setLastMove, refresh } = useChessPosition();
     const [playerColor, setPlayerColor] = useState<Side>('w');
     const [resigned, setResigned] = useState(false);
 
-    const engine = useMaverickMove({ game, difficulty, refresh, setLastMove });
-    const { thinking, engineError, clearEngineError, maverickMove } = engine;
+    const engine = useMaverickMove({ game, difficulty, refresh, setLastMove, engine: engineLink });
+    const { thinking, engineError, clearEngineError, maverickMove, cancel } = engine;
     const gameOver = game.isGameOver() || resigned;
     /** Takeback needs a move of the player's to undo (F13). */
     const canTakeBack = playerMoveCount(game, playerColor) > 0 && !thinking;
@@ -33,6 +33,7 @@ export function useComputerBoard(difficulty: Difficulty) {
         if (!canTakeBack) return;
         // Undo both MAVERICK's reply and your move so it's your turn again.
         const last = undoToPlayerTurn(game, playerColor);
+        cancel();
         input.clearInput();
         clearEngineError();
         setResigned(false);
@@ -51,6 +52,7 @@ export function useComputerBoard(difficulty: Difficulty) {
     const { clearInput } = input;
     const resetBoard = useCallback(
         (color: Side) => {
+            cancel();
             game.reset();
             setPlayerColor(color);
             clearInput();
@@ -59,7 +61,7 @@ export function useComputerBoard(difficulty: Difficulty) {
             clearEngineError();
             refresh();
         },
-        [game, clearInput, setLastMove, clearEngineError, refresh],
+        [cancel, game, clearInput, setLastMove, clearEngineError, refresh],
     );
 
     const state = { game, playerColor, moveHistory, lastMove, resigned, thinking, engineError, gameOver, canTakeBack };
@@ -67,7 +69,7 @@ export function useComputerBoard(difficulty: Difficulty) {
     return {
         ...state,
         ...actions,
-        /** MAVERICK's answer is taking long: a sleeping engine is booting (ADR 0009). */
+        /** A sleeping engine is booting (ADR 0018); a slow but awake one is just thinking. */
         waking: engine.waking,
         canRetryEngine: engine.canRetry,
         retryEngine: engine.retry,

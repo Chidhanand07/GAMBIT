@@ -1,8 +1,9 @@
 /** @jest-environment node */
 /**
- * Brand assets (ADR 0011): generated from frontend/assets/brand by scripts/generate-brand-assets.js
- * and wired through Next's file conventions. Fails when an output is missing or the wrong size,
- * when the share-image alt text drifts from the site copy, or when an old next/og generator is back.
+ * Brand icons (ADR 0020): every icon is generated from the flat assets/brand/gambit-mark.svg by
+ * scripts/build-brand-icons.js and wired through Next's file conventions and the manifest. Fails
+ * when an output is missing, the wrong size or stale, when the mark stops being flat, or when the
+ * old 3D app icon comes back anywhere in the frontend.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -10,19 +11,32 @@ import { SHARE_IMAGE_ALT } from '@/features/landing/siteCopy'
 import manifest from '@/app/manifest'
 import { BRAND_COLORS } from '@/lib/design/brandColors'
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const brand = require('../../../scripts/generate-brand-assets.js')
+const brand = require('../../../scripts/build-brand-icons.js')
 const FRONTEND = path.join(__dirname, '..', '..')
+const SOURCE = fs.readFileSync(path.join(FRONTEND, 'assets/brand/gambit-mark.svg'), 'utf8')
 
-test('every generated file exists with its size (favicon 16/32/48, apple 180, PWA 192/512, OG 1200x630)', () => {
+test('every generated file exists with its size, and the served SVG is the source', () => {
     expect(brand.check()).toEqual([])
 })
 
-test('the sources are committed: the rounded and the square app icon, 1024px', () => {
-    for (const file of ['gambit-app-icon-1024-rounded.png', 'gambit-app-icon-1024.png']) {
-        const data = fs.readFileSync(path.join(FRONTEND, 'assets/brand', file))
-        expect(brand.pngSize(data)).toEqual({ width: 1024, height: 1024 })
-    }
+test('the mark is flat: dark green rounded square (22% radius), gold knight, no gradients or effects', () => {
+    expect(SOURCE).toContain('viewBox="0 0 100 100"')
+    expect(SOURCE).toMatch(/<rect width="100" height="100" rx="22" ry="22" fill="#1B3A2B"\/>/)
+    expect(SOURCE).toContain('fill="#EFBF5B"')
+    expect(SOURCE).not.toMatch(/Gradient|<filter|<image|<pattern|opacity/i)
+})
+
+test('variants: square for iOS, and a maskable one with the knight inside the safe zone', () => {
+    expect(brand.variantSvg(SOURCE, 'square')).toContain('rx="0" ry="0"')
+    expect(brand.variantSvg(SOURCE, 'maskable')).toContain('scale(0.9)')
+    expect(brand.variantSvg(SOURCE, 'rounded')).toBe(SOURCE)
+})
+
+test('the share card carries the mark and the wordmark', () => {
+    const card = brand.shareCardSvg(SOURCE)
+    expect(card).toContain('Gambit · Chess, perfected.')
+    expect(card).toContain('#1B3A2B')
+    expect(card).toContain('#0F1E18')
 })
 
 test('the share images carry the site copy as alt text', () => {
@@ -31,17 +45,13 @@ test('the share images carry the site copy as alt text', () => {
     }
 })
 
-test('no code-drawn icon or share image competes with the files', () => {
-    for (const file of ['app/icon.tsx', 'app/apple-icon.tsx', 'app/opengraph-image.tsx', 'app/twitter-image.tsx']) {
-        expect(fs.existsSync(path.join(FRONTEND, file))).toBe(false)
-    }
-})
-
-test('the web manifest lists the PWA icons and the brand colours', () => {
+test('the web manifest lists the icons, maskable ones included, and the brand colours', () => {
     const m = manifest()
     expect(m.icons).toEqual([
-        expect.objectContaining({ src: '/icons/icon-192.png', sizes: '192x192' }),
-        expect.objectContaining({ src: '/icons/icon-512.png', sizes: '512x512' }),
+        expect.objectContaining({ src: '/icons/icon-192.png', sizes: '192x192', purpose: 'any' }),
+        expect.objectContaining({ src: '/icons/icon-512.png', sizes: '512x512', purpose: 'any' }),
+        expect.objectContaining({ src: '/icons/icon-maskable-192.png', sizes: '192x192', purpose: 'maskable' }),
+        expect.objectContaining({ src: '/icons/icon-maskable-512.png', sizes: '512x512', purpose: 'maskable' }),
     ])
     expect(m.theme_color).toBe(BRAND_COLORS['bg-base'])
     expect(m.background_color).toBe(BRAND_COLORS['splash-center'])
@@ -49,10 +59,25 @@ test('the web manifest lists the PWA icons and the brand colours', () => {
 })
 
 test('the ICO encoder writes a directory the reader understands', () => {
-    const png = fs.readFileSync(path.join(FRONTEND, 'public/brand/gambit-mark-128.png'))
-    const ico = brand.encodeIco([
-        { size: 16, data: png },
-        { size: 256, data: png },
-    ])
-    expect(brand.icoSizes(ico)).toEqual([16, 256])
+    const png = fs.readFileSync(path.join(FRONTEND, 'public/icons/icon-192.png'))
+    expect(brand.icoSizes(brand.encodeIco([{ size: 16, data: png }, { size: 256, data: png }]))).toEqual([16, 256])
+})
+
+/** Every file under `dir` (skipping build output and dependencies). */
+function walk(dir: string): string[] {
+    return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+        if (['node_modules', '.next', 'coverage', 'test-results', 'playwright-report'].includes(e.name)) return []
+        const full = path.join(dir, e.name)
+        return e.isDirectory() ? walk(full) : [full]
+    })
+}
+
+test('the 3D app icon is gone: no file and no reference anywhere in the frontend', () => {
+    const files = walk(FRONTEND)
+    expect(files.filter((f) => /gambit-app-icon|gambit-mark-128|avatar-default\.png/.test(f))).toEqual([])
+    const self = path.join(FRONTEND, '__tests__/brand/brandAssets.test.ts')
+    const referencing = files
+        .filter((f) => f !== self && /\.(tsx?|jsx?|css|json|md|html)$/.test(f))
+        .filter((f) => /gambit-app-icon|gambit-mark-128|avatar-default\.png/.test(fs.readFileSync(f, 'utf8')))
+    expect(referencing).toEqual([])
 })

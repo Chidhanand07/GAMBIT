@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/design/cn';
 import type { RankRow } from '../leaderboardView';
-import { RankAvatar } from './RankAvatar';
+import { Avatar } from '@/components/ui/Avatar';
 
 const GRID = 'grid grid-cols-[44px_minmax(160px,1fr)_96px_72px_150px] items-center gap-x-4 px-5';
 const HEADERS = ['#', 'Player', 'Rating', 'Games', 'Win rate'];
@@ -11,7 +11,7 @@ const SKELETON_ROWS = 8;
 function PlayerCell({ row }: { row: RankRow }) {
     return (
         <span role="cell" className="flex min-w-0 items-center gap-3">
-            <RankAvatar initial={row.initial} src={row.avatarUrl} size="row" gold={row.rank === 1} />
+            <Avatar name={row.name} username={row.username} src={row.avatarUrl} px={40} tone="surface" gold={row.rank === 1} />
             <span className="flex min-w-0 flex-col">
                 <span className="flex items-center gap-2 font-semibold [overflow-wrap:anywhere]">
                     <Link href={row.href} className="text-ink no-underline">

@@ -9,6 +9,7 @@ import { ToastProvider } from '@/components/Toast'
 import { SettingsProvider } from '@/features/settings/SettingsProvider'
 import PageBackground from '@/components/layout/PageBackground'
 import AppHeaderContainer from '@/features/navigation/components/AppHeaderContainer'
+import { isViewerSignedIn } from '@/lib/server/viewer'
 import ChallengeListener from '@/features/navigation/components/ChallengeListener'
 import { siteOrigin } from '@/lib/siteUrl'
 
@@ -60,11 +61,13 @@ export const metadata: Metadata = {
     description: 'Premium chess platform with accuracy rating, smart matchmaking, and friend system.',
 }
 
-export default function RootLayout({
+export default async function RootLayout({
     children,
 }: {
     children: React.ReactNode
 }) {
+    // Where the header logo links, decided on the server so it never flashes (ADR 0022).
+    const signedIn = await isViewerSignedIn()
     return (
         <html lang="en" className={fontVariables}>
             <body>
@@ -76,7 +79,7 @@ export default function RootLayout({
                                     {/* Every mockup (signed in or not) sits on the same root, so it is
                                         mounted once here and the hover trail survives navigation. */}
                                     <PageBackground>
-                                        <AppHeaderContainer />
+                                        <AppHeaderContainer signedIn={signedIn} />
                                         <ChallengeListener />
                                         <SecondFactorGate />
                                         <main className="flex-1 w-full">

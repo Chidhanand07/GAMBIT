@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { LogoTile } from '@/components/ui/KnightMark';
+import { BrandMark } from '@/components/ui/BrandMark';
 
 interface CenteredCardProps {
     title: string;
@@ -19,7 +19,7 @@ export function CenteredCard({ title, subtitle, icon, id, children }: CenteredCa
         <div id={id} className="box-border flex justify-center px-6 pb-24 pt-14">
             <div className="box-border flex w-full max-w-[440px] flex-col gap-5 rounded-28 border-1 border-line bg-surface p-9 shadow-auth-card">
                 <div className="flex flex-col items-center gap-[10px] text-center">
-                    {icon ?? <LogoTile size="lg" />}
+                    {icon ?? <BrandMark size="lg" />}
                     <h1 className="m-0 mt-2 font-display text-[32px] font-bold leading-[1.1] tracking-[-0.03em]">
                         {title}
                     </h1>

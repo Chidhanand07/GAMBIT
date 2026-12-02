@@ -555,3 +555,31 @@ describe('accessibility [A4]', () => {
         await expectAccessible(container)
     }, AXE_TIMEOUT_MS)
 })
+
+describe('the logo link [ADR 0022]', () => {
+    const logo = () => screen.getByText('Gambit').closest('a')!
+
+    test('signed in: the logo goes to the lobby', async () => {
+        render(<AppHeaderContainer signedIn />)
+        await act(async () => {})
+        expect(logo()).toHaveAttribute('href', '/lobby')
+    })
+
+    test('signed out: the logo goes to the landing page', async () => {
+        profile = null
+        render(<AppHeaderContainer />)
+        await act(async () => {})
+        expect(logo()).toHaveAttribute('href', '/')
+    })
+
+    test('while the profile loads, the server-rendered answer is used, so the link never changes', async () => {
+        loading = true
+        profile = null
+        const { rerender } = render(<AppHeaderContainer signedIn />)
+        expect(logo()).toHaveAttribute('href', '/lobby')
+        loading = false
+        profile = { ...ME }
+        rerender(<AppHeaderContainer signedIn />)
+        expect(logo()).toHaveAttribute('href', '/lobby')
+    })
+})

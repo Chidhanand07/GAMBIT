@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type AnimationEvent, type CSSProperties } from 'react';
-import { KnightGlyph } from '@/components/ui/KnightMark';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { splashParticles, wordmarkLetters } from '@/lib/design/seededRandom';
 
 /** sessionStorage key: the splash plays once per browser session. */
@@ -73,7 +73,7 @@ function SplashOverlay({ onDone }: { onDone: () => void }) {
             ))}
             <div className="relative flex flex-col items-center gap-[18px]">
                 <span className="gsk">
-                    <KnightGlyph width={150} height={180} tone="accent" className="inline align-baseline drop-shadow-splash-knight" />
+                    <BrandMark size="splash" className="inline align-baseline drop-shadow-splash-knight" />
                 </span>
                 <Wordmark />
                 <span className="gst text-[16px] tracking-[0.04em] text-ink-muted">Chess, perfected.</span>

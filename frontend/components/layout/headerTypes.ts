@@ -4,6 +4,8 @@ import type { NavPillLink, NavKey, NavPillRest } from './NavPill';
 export interface HeaderUser {
     /** Display name, falling back to the username. */
     name: string;
+    /** Picks the avatar's initial colour (ADR 0021). */
+    id?: string;
     avatarUrl: string | null;
     /** e.g. "1502 rapid". */
     ratingLabel: string;

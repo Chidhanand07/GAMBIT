@@ -41,6 +41,7 @@ let replies: string[]
 beforeEach(() => {
     jest.useFakeTimers()
     jest.clearAllMocks()
+    localStorage.clear()
     replies = ['e7e5', 'b8c6', 'g8f6']
     fetchMock = jest.fn(async () => jsonResponse({ uci: replies.shift() }))
     warmUps = jest.fn(async () => jsonResponse({ ready: true }))
@@ -53,6 +54,8 @@ afterEach(() => {
 })
 
 const click = (el: Element) => fireEvent.click(el)
+/** Closes the end-of-game result dialog (ADR 0019) the way a player would, with Esc. */
+const dismissResult = () => fireEvent.keyDown(document, { key: 'Escape' })
 const squares = (c: HTMLElement) => Array.from(c.querySelectorAll('[data-square]')) as HTMLElement[]
 const square = (c: HTMLElement, sq: string) => c.querySelector(`[data-square="${sq}"]`) as HTMLElement
 const isSelected = (el: HTMLElement) => el.getAttribute('aria-pressed') === 'true'
@@ -199,6 +202,7 @@ describe('playing as white', () => {
         expect(screen.getByText('No moves yet.')).toBeInTheDocument()
         click(screen.getByRole('button', { name: /Resign/ }))
         expect(sounds.playGameEndSound).toHaveBeenCalledWith(false)
+        dismissResult()
         // Was: a "Game Over" overlay on the board with Rematch / New Setup.
         expect(screen.getByText('You resigned')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Rematch' })).toBeInTheDocument()
@@ -211,6 +215,7 @@ describe('playing as white', () => {
     test('Rematch restarts the game', () => {
         start()
         click(screen.getByRole('button', { name: /Resign/ }))
+        dismissResult()
         click(screen.getByRole('button', { name: 'Rematch' }))
         expect(screen.queryByText('You resigned')).toBeNull()
         expect(screen.queryByRole('button', { name: 'Rematch' })).toBeNull()
@@ -398,6 +403,11 @@ describe('accessibility [A4]', () => {
 
 describe('a missing or sleeping engine [ADR 0009]', () => {
     const errorReply = (status: number, body: object) => async () => ({ ok: false, status, json: async () => body })
+    // A sleeping engine: its /health does not answer while it boots, so the warm-up ping hangs and
+    // the page has had no answer yet (ADR 0018: "waking" is only for an engine not known to be up).
+    beforeEach(() => {
+        warmUps.mockImplementation(() => new Promise(() => {}))
+    })
 
     test('the production failure ("Not Found" from a wrong engine URL) reads as a plain sentence with Retry', async () => {
         fetchMock.mockImplementationOnce(errorReply(502, { error: 'Engine not found', code: 'engine_not_found' }))
@@ -454,5 +464,59 @@ describe('a missing or sleeping engine [ADR 0009]', () => {
         click(screen.getByRole('button', { name: 'Retry' }))
         await flush(400)
         expect(within(moveLog()).getByText('e5')).toBeInTheDocument()
+    })
+})
+
+describe('an awake engine mid-game [ADR 0018]', () => {
+    const errorReply = (status: number, body: object, headers: Record<string, string> = {}) => async () => ({
+        ok: false,
+        status,
+        headers: new Headers(headers),
+        json: async () => body,
+    })
+
+    test('a slow answer stays "MAVERICK is thinking..." (never "waking"), then plays the move', async () => {
+        let answer: (value: unknown) => void = () => {}
+        fetchMock.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+        const { container } = start()
+        click(square(container, 'e2')); click(square(container, 'e4'))
+        await flush(20_000)
+        expect(screen.getByText(THINKING)).toBeInTheDocument()
+        expect(screen.queryByText('Waking up the engine…')).toBeNull()
+        await act(async () => { answer(jsonResponse({ uci: 'e7e5' })) })
+        await flush(400)
+        expect(within(moveLog()).getByText('e5')).toBeInTheDocument()
+    })
+
+    test('busy (503 with Retry-After): asked again silently after the given seconds, no error, no "waking"', async () => {
+        fetchMock.mockImplementationOnce(errorReply(503, { error: 'Engine busy', code: 'engine_busy' }, { 'Retry-After': '5' }))
+        const { container } = start()
+        click(square(container, 'e2')); click(square(container, 'e4'))
+        await flush(250)
+        expect(screen.getByText(THINKING)).toBeInTheDocument()
+        expect(screen.queryByRole('alert')).toBeNull()
+        await flush(4_000)
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        await flush(1_500)
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+        await flush(400)
+        expect(screen.queryByRole('alert')).toBeNull()
+        expect(screen.queryByText('Waking up the engine…')).toBeNull()
+        expect(within(moveLog()).getByText('e5')).toBeInTheDocument()
+    })
+
+    test('a reply that arrives after New game is dropped, not played on the new board', async () => {
+        let answer: (value: unknown) => void = () => {}
+        fetchMock.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+        const { container } = start()
+        click(square(container, 'e2')); click(square(container, 'e4'))
+        await flush(250)
+        click(screen.getByRole('button', { name: 'New game' }))
+        click(screen.getByRole('button', { name: /start game/i }))
+        await flush(0)
+        await act(async () => { answer(jsonResponse({ uci: 'e7e5' })) })
+        await flush(400)
+        expect(pieceOn(container, 'e5')).toBeNull()
+        expect(pieceOn(container, 'e7')).toBe('bp')
     })
 })

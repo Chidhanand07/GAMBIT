@@ -1,7 +1,7 @@
 import { cn } from '@/lib/design/cn';
 import type { ChallengePolicy, PrivacyPrefs } from '@/types/preferences';
 import { PreviewCard } from './PreviewCard';
-import { ProfileAvatar } from './ProfileAvatar';
+import { Avatar } from '@/components/ui/Avatar';
 
 const CHALLENGE_TEXT: Record<ChallengePolicy, string> = {
     everyone: 'Challenge',
@@ -31,7 +31,7 @@ export function PrivacyPreview({ prefs, name, avatarUrl, rating, rank }: Props) 
     return (
         <PreviewCard>
             <div className="flex items-center gap-3 rounded-14 border-1 border-line bg-bg-base p-[14px]">
-                <ProfileAvatar name={name} src={avatarUrl} size={44} />
+                <Avatar name={name} src={avatarUrl} px={44} />
                 <span className="flex min-w-0 flex-col gap-1">
                     <span className="font-semibold [overflow-wrap:anywhere]">{name}</span>
                     <span

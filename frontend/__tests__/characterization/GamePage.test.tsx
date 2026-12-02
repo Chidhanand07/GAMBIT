@@ -141,6 +141,8 @@ function pieceOn(sq: string, flipped = false): string | null {
 }
 const clockTexts = () => screen.getAllByRole('timer').map(e => e.textContent)
 const click = (el: Element) => fireEvent.click(el)
+/** Closes the end-of-game result dialog (ADR 0019) the way a player would, with Esc. */
+const dismissResult = () => fireEvent.keyDown(document, { key: 'Escape' })
 const flipButton = () => screen.getAllByRole('button', { name: 'Flip' })[0]
 const resignButton = () => screen.queryAllByRole('button', { name: 'Resign' })[0]
 /** One chat line ("<who> <text>"). */
@@ -492,6 +494,7 @@ describe('server events', () => {
         // Was: a modal after 400 ms; the result now shows in the controls card at once (Game.dc.html).
         socket.serverSends('game_end', { game_id: 'g1', result: 'White wins', reason: 'Timeout' })
         expect(screen.getByText('Timeout. You win!')).toBeInTheDocument()
+        dismissResult()
         expect(screen.getByRole('button', { name: 'New game' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Rematch' })).toBeInTheDocument()
         // resign can no longer be used and the turn line is replaced once the game is over
@@ -1121,6 +1124,7 @@ describe('result state and rematch', () => {
         await renderGame()
         socket.serverSends('game_end', { game_id: 'g1', result: 'Black wins', reason: 'Timeout' })
         await screen.findByText('Timeout. Bob wins.')
+        dismissResult()
     }
 
     test('Rematch emits rematch_request with this exact payload, then shows Waiting…', async () => {

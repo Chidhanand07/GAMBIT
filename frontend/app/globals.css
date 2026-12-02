@@ -544,3 +544,6 @@
   .gtrace, .ghl { display: none; }
   .tc, .tc::after { transition: none !important; }
 }
+
+/* Dialog enter (Tailwind animate-dialog-in). Unlayered so the build never purges it (ADR 0007). */
+@keyframes gdialog { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }

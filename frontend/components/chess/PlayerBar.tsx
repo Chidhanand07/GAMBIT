@@ -14,6 +14,8 @@ interface PlayerBarProps {
     country?: string | null;
     side: 'white' | 'black';
     avatarUrl?: string | null;
+    /** MAVERICK's bar: the brand badge instead of an initial (ADR 0021). */
+    bot?: boolean;
     online?: boolean;
     /** This player is to move: gold ring. */
     active: boolean;
@@ -40,7 +42,7 @@ function PlayerName({ name, href }: { name: string; href?: string | null }) {
 
 /** A player row above or below the board (Game.dc.html). */
 export function PlayerBar(props: PlayerBarProps) {
-    const { name, nameHref, badge, rating, country, side, avatarUrl, online = true, active } = props;
+    const { name, nameHref, badge, rating, country, side, avatarUrl, bot = false, online = true, active } = props;
     const { captures, timePercent, low, clock } = props;
     const ring = active ? 'border-accent' : 'border-line-subtle';
     return (
@@ -54,6 +56,7 @@ export function PlayerBar(props: PlayerBarProps) {
             <Avatar
                 name={name}
                 src={avatarUrl}
+                bot={bot}
                 size="lg"
                 tone="surface"
                 status={online ? 'online' : undefined}
