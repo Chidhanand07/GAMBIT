@@ -38,11 +38,13 @@ let profile: any = null
 jest.mock('@/components/SocketProvider', () => ({ useSocket: () => socket }))
 jest.mock('@/components/ProfileProvider', () => ({ useProfile: () => ({ profile }) }))
 jest.mock('@/components/PresenceProvider', () => ({ usePresence: () => ({ onlineCount: 2, onlineUserIds: new Set(['opp']) }) }))
-jest.mock('@/components/Toast', () => ({ useToast: () => ({ toast: jest.fn() }) }))
+const mockToast = jest.fn()
+jest.mock('@/components/Toast', () => ({ useToast: () => ({ toast: mockToast }) }))
 
 import GamePage from '@/app/game/[id]/page'
 import { DEFAULT_SETTINGS, type UserSettings } from '@/features/settings/model'
 import { SettingsProvider, useUserSettings } from '@/features/settings/SettingsProvider'
+import { settingsStore } from '../helpers/settingsStore'
 import * as sounds from '@/lib/sounds'
 import { routeParams } from '../helpers/params'
 
@@ -90,7 +92,7 @@ async function renderGame(id = 'g1') {
 /** The page under a SettingsProvider holding `changes` over the default settings. */
 async function renderGameWithSettings(changes: Partial<UserSettings>) {
     const stored = { ...DEFAULT_SETTINGS, ...changes }
-    const store = { load: () => stored, save: jest.fn() }
+    const store = settingsStore(stored)
     const utils = render(
         <SettingsProvider store={store}>
             <GamePage params={routeParams({ id: 'g1' })} />
@@ -114,7 +116,7 @@ function MoveSoundsSwitch() {
 }
 function renderGameWithSoundSwitch() {
     return render(
-        <SettingsProvider store={{ load: () => DEFAULT_SETTINGS, save: jest.fn() }}>
+        <SettingsProvider store={settingsStore(DEFAULT_SETTINGS)}>
             <MoveSoundsSwitch />
             <GamePage params={routeParams({ id: 'g1' })} />
         </SettingsProvider>,
@@ -158,7 +160,17 @@ describe('mount', () => {
         await renderGame()
         // Was (LEGACY): the socket effect depended on myColor, so resolving the seat re-emitted the join.
         // S2: identity travels in the socket handshake, so no `authenticate` is emitted.
-        expect(socket.emit.mock.calls).toEqual([['join_game', 'g1']])
+        // F-140 (was ['join_game', 'g1']): the join carries an ack callback, for the spectator refusal.
+        expect(socket.emit.mock.calls).toEqual([['join_game', 'g1', expect.any(Function)]])
+    })
+
+    test('F-140: a spectator the players do not allow (spectating_off) is sent back to the lobby', async () => {
+        await renderGame()
+        const ack = socket.emit.mock.calls[0][2]
+        ack({ ok: false, error: 'game_not_found' })
+        expect(push).not.toHaveBeenCalledWith('/lobby')
+        ack({ ok: false, error: 'spectating_off' })
+        expect(push).toHaveBeenCalledWith('/lobby')
     })
 
     test('a refreshed profile object (same user) does not re-join or re-register handlers [F2]', async () => {
@@ -197,13 +209,19 @@ describe('mount', () => {
         expect(socket.listenedEvents()).toEqual([
             'chat_message', 'clock_sync', 'connect', 'disconnect', 'game_end', 'game_state_sync',
             'move_made', 'move_rejected', 'opponent_disconnected', 'opponent_reconnected', 'rating_updated',
-            'rematch_declined', 'rematch_ready', 'rematch_request',
-        ])
+            'rematch_declined', 'rematch_ready', 'rematch_request', 'spectators_changed',
+            // [DRAW-OFFER]
+            'draw_declined', 'draw_offered',
+            // [TAKEBACK]
+            'takeback_applied', 'takeback_declined', 'takeback_requested',
+            // [PREMOVE]
+            'premove_discarded',
+        ].sort())
     })
 
     test('unmount removes every handler it registered', async () => {
         const { unmount } = await renderGame()
-        const registered = socket.on.mock.calls.slice(-14)
+        const registered = socket.on.mock.calls.slice(-21)
         unmount()
         expect(socket.listenedEvents()).toEqual([])
         for (const [event, handler] of registered) {
@@ -324,7 +342,7 @@ describe('mount', () => {
         await screen.findAllByText(/Alice|Bob/)
         const reads = spy.mock.calls.filter(([k]) => k === 'gambit-game-g1').length
         rerender(
-            <SettingsProvider store={{ load: () => DEFAULT_SETTINGS, save: jest.fn() }}>
+            <SettingsProvider store={settingsStore(DEFAULT_SETTINGS)}>
                 <MoveSoundsSwitch />
                 <GamePage params={routeParams({ id: 'g1' })} />
             </SettingsProvider>,
@@ -492,7 +510,8 @@ describe('server events', () => {
     test('game_end with a Draw result says the game is a draw', async () => {
         await renderGame()
         socket.serverSends('game_end', { game_id: 'g1', result: 'Draw', reason: 'Agreement' })
-        expect(await screen.findByText('Agreement. The game is a draw.')).toBeInTheDocument()
+        // Was: "Agreement. The game is a draw." Now the mockup's wording [DRAW-OFFER].
+        expect(await screen.findByText('Draw agreed. The game is a draw.')).toBeInTheDocument()
     })
 
     test('an aborted game is nobody\'s loss and is not rated [FIRST-MOVE]', async () => {
@@ -540,7 +559,8 @@ describe('server events', () => {
         socket.emit.mockClear()
         socket.serverSends('connect')
         expect(screen.queryByText('Reconnecting…')).not.toBeInTheDocument()
-        expect(socket.emit.mock.calls).toEqual([['join_game', 'g1']])
+        // F-140 (was ['join_game', 'g1']): with the ack callback for the spectator refusal.
+        expect(socket.emit.mock.calls).toEqual([['join_game', 'g1', expect.any(Function)]])
     })
 })
 
@@ -818,6 +838,20 @@ describe('resign', () => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     })
 
+    test('opening the dialog asks the server what a loss costs and shows "about N rating points" [F-133]', async () => {
+        await renderGame()
+        socket.emit.mockImplementation((event: string, _payload: unknown, ack?: (a: unknown) => void) => {
+            if (event === 'rating_estimate') ack?.({ ok: true, rated: true, points: 7 })
+        })
+        click(resignButton())
+        expect(socket.emitted('rating_estimate')).toEqual([{ game_id: 'g1' }])
+        const dialog = await screen.findByRole('alertdialog', { name: 'Resign this game?' })
+        await waitFor(() =>
+            expect(dialog).toHaveTextContent("You will lose this game and about 7 rating points. This can't be undone."),
+        )
+        socket.emit.mockReset()
+    })
+
     test('Escape closes the confirmation without emitting', async () => {
         await renderGame()
         click(resignButton())
@@ -862,25 +896,163 @@ describe('resign', () => {
     })
 })
 
+/** Both sides have moved (1. e4 e5): a draw may be offered [DRAW-OFFER]. */
+const bothMoved = () =>
+    socket.serverSends('game_state_sync', {
+        fen: AFTER_E4_E5,
+        moveLog: [
+            { move: 'e2e4', fen: AFTER_E4, san: 'e4' },
+            { move: 'e7e5', fen: AFTER_E4_E5, san: 'e5' },
+        ],
+        whiteMs: 300_000, blackMs: 300_000, activeSide: 'w', clockActive: true, whiteId: 'me', blackId: 'opp',
+    })
+const drawButton = () => screen.getAllByRole('button', { name: /^Draw/ })[0]
+
 describe('draw', () => {
-    test('Draw asks for confirmation naming the opponent; confirming emits nothing yet (no server draw flow)', async () => {
+    // Was: confirming emitted nothing (no server draw flow). Now it emits draw_offer [DRAW-OFFER].
+    test('Draw asks for confirmation naming the opponent; confirming emits draw_offer { game_id }', async () => {
         await renderGame()
-        click(screen.getAllByRole('button', { name: 'Draw' })[0])
+        bothMoved()
+        click(drawButton())
         const dialog = screen.getByRole('alertdialog', { name: 'Offer a draw to Bob?' })
         socket.emit.mockClear()
         click(within(dialog).getByRole('button', { name: 'Offer draw' }))
-        // TODO(draw-offer): expect draw_offer once the server flow is approved (design/DRAW-OFFER-PROPOSAL.md).
-        expect(socket.emit).not.toHaveBeenCalled()
+        expect(socket.emitted('draw_offer')).toEqual([{ game_id: 'g1' }])
         expect(fetchMock).toHaveBeenCalledTimes(1) // the game load only: no PATCH of games.draw_offer
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
         expect(screen.getByText('Your move')).toBeInTheDocument()
     })
 
+    test('Draw is disabled before both sides have moved', async () => {
+        await renderGame()
+        expect(drawButton()).toBeDisabled()
+    })
+
+    test('my standing offer: the button reads "Draw offered" and is disabled until the server clears it', async () => {
+        await renderGame()
+        bothMoved()
+        socket.serverSends('draw_offered', { game_id: 'g1', by: 'white', ply: 2 })
+        expect(screen.getAllByRole('button', { name: 'Draw offered' })[0]).toBeDisabled()
+        socket.serverSends('draw_declined', { game_id: 'g1', by: 'black' })
+        expect(mockToast).toHaveBeenCalledWith('Draw declined', 'info')
+        // Two more own moves are needed before the next offer.
+        expect(drawButton()).toBeDisabled()
+    })
+
+    test('an incoming offer shows Accept / Decline; Accept emits draw_accept, Decline emits draw_decline', async () => {
+        await renderGame()
+        bothMoved()
+        socket.serverSends('draw_offered', { game_id: 'g1', by: 'black', ply: 2 })
+        expect(screen.getByText('Bob offers a draw')).toBeInTheDocument()
+        socket.emit.mockClear()
+        click(screen.getByRole('button', { name: 'Accept' }))
+        expect(socket.emitted('draw_accept')).toEqual([{ game_id: 'g1' }])
+        click(screen.getByRole('button', { name: 'Decline' }))
+        expect(socket.emitted('draw_decline')).toEqual([{ game_id: 'g1' }])
+        expect(screen.queryByText('Bob offers a draw')).not.toBeInTheDocument()
+    })
+
+    test('a move clears an incoming offer', async () => {
+        await renderGame()
+        bothMoved()
+        socket.serverSends('draw_offered', { game_id: 'g1', by: 'black', ply: 2 })
+        socket.serverSends('move_made', { game_id: 'g1', from: 'g1', to: 'f3', fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2', san: 'Nf3', whiteMs: 1, blackMs: 1 })
+        expect(screen.queryByText('Bob offers a draw')).not.toBeInTheDocument()
+    })
+
     test('Cancel closes the draw confirmation', async () => {
         await renderGame()
-        click(screen.getAllByRole('button', { name: 'Draw' })[0])
+        bothMoved()
+        click(drawButton())
         click(screen.getByRole('button', { name: 'Cancel' }))
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+})
+
+describe('takebacks [TAKEBACK]', () => {
+    // F-166 (was: shown on a `takeback_prefs` event): the opponent's stored setting arrives with
+    // the join's game_state_sync.
+    test('the Takeback button appears once the opponent allows takebacks; it emits takeback_request', async () => {
+        await renderGame()
+        bothMoved()
+        expect(screen.queryByRole('button', { name: 'Takeback' })).not.toBeInTheDocument()
+        socket.serverSends('game_state_sync', {
+            fen: AFTER_E4_E5,
+            moveLog: [
+                { move: 'e2e4', fen: AFTER_E4, san: 'e4' },
+                { move: 'e7e5', fen: AFTER_E4_E5, san: 'e5' },
+            ],
+            whiteMs: 300_000, blackMs: 300_000, activeSide: 'w', clockActive: true, whiteId: 'me', blackId: 'opp',
+            takebackPrefs: { white: false, black: true },
+        })
+        socket.emit.mockClear()
+        click(screen.getByRole('button', { name: 'Takeback' }))
+        expect(socket.emitted('takeback_request')).toEqual([{ game_id: 'g1' }])
+    })
+
+    test('an incoming request shows Accept / Decline naming how much is undone', async () => {
+        await renderGame()
+        bothMoved()
+        socket.serverSends('takeback_requested', { game_id: 'g1', by: 'black', plies: 1 })
+        expect(screen.getByText('Bob asks to take back their last move')).toBeInTheDocument()
+        socket.emit.mockClear()
+        click(screen.getByRole('button', { name: 'Accept' }))
+        expect(socket.emitted('takeback_accept')).toEqual([{ game_id: 'g1' }])
+    })
+
+    test('takeback_applied restores the board and the move list from the server', async () => {
+        await renderGame()
+        bothMoved()
+        socket.serverSends('takeback_applied', {
+            game_id: 'g1', plies: 1, fen: AFTER_E4, moveLog: [{ move: 'e2e4', fen: AFTER_E4, san: 'e4' }],
+            whiteMs: 300_000, blackMs: 300_000, activeSide: 'b', clockActive: true,
+        })
+        expect(pieceOn('e7')).toBe('bp')
+        expect(pieceOn('e5')).toBeNull()
+        expect(screen.queryByText('e5')).not.toBeInTheDocument()
+    })
+
+    // F-166 (was: 'with "Allow takeback requests" on, the player declares it to the server for this
+    // game' → one takeback_pref emit): the server reads the stored preference; nothing is declared.
+    test('"Allow takeback requests" is never declared by the page: the server reads the stored setting', async () => {
+        await renderGameWithSettings({ allowTakebacks: true })
+        expect(socket.emitted('takeback_pref')).toEqual([])
+    })
+})
+
+describe('premoves [PREMOVE]', () => {
+    const premoveMarks = () => Array.from(document.querySelectorAll('[data-mark="premove"]')).map(m => m.parentElement!.getAttribute('data-square')).sort()
+
+    test('with the setting on, on the opponent’s turn: pick a piece and a square → premove_set and the tint', async () => {
+        await renderGameWithSettings({ premoves: true })
+        socket.serverSends('move_made', { game_id: 'g1', from: 'e2', to: 'e4', fen: AFTER_E4, san: 'e4', whiteMs: 300_000, blackMs: 300_000 })
+        socket.emit.mockClear()
+        click(square('g1'))
+        click(square('f3'))
+        expect(socket.emitted('premove_set')).toEqual([{ game_id: 'g1', from: 'g1', to: 'f3' }])
+        expect(premoveMarks()).toEqual(['f3', 'g1'])
+        // The opponent's move resolves it on the server; the tint goes.
+        socket.serverSends('move_made', { game_id: 'g1', from: 'e7', to: 'e5', fen: AFTER_E4_E5, san: 'e5', whiteMs: 300_000, blackMs: 300_000 })
+        expect(premoveMarks()).toEqual([])
+    })
+
+    test('a click while one is queued cancels it', async () => {
+        await renderGameWithSettings({ premoves: true })
+        socket.serverSends('move_made', { game_id: 'g1', from: 'e2', to: 'e4', fen: AFTER_E4, san: 'e4', whiteMs: 300_000, blackMs: 300_000 })
+        click(square('g1'))
+        click(square('f3'))
+        socket.emit.mockClear()
+        click(square('a1'))
+        expect(socket.emitted('premove_cancel')).toEqual([{ game_id: 'g1' }])
+        expect(premoveMarks()).toEqual([])
+    })
+
+    test('with the setting off (the default), the board ignores clicks on the opponent’s turn', async () => {
+        await renderGame()
+        socket.serverSends('move_made', { game_id: 'g1', from: 'e2', to: 'e4', fen: AFTER_E4, san: 'e4', whiteMs: 300_000, blackMs: 300_000 })
+        socket.emit.mockClear()
+        expect(square('g1').tagName).not.toBe('BUTTON')
+        expect(socket.emitted('premove_set')).toEqual([])
     })
 })
 
@@ -892,12 +1064,14 @@ describe('confirm resign and draw off (Settings)', () => {
         expect(socket.emitted('resign')).toEqual([{ game_id: 'g1' }])
     })
 
-    test('Draw opens no dialog and still sends nothing (no server draw flow yet)', async () => {
+    // Was: Draw sent nothing (no server draw flow). Now it offers at once [DRAW-OFFER].
+    test('Draw opens no dialog and emits draw_offer at once', async () => {
         await renderGameWithSettings({ confirmResignDraw: false })
+        bothMoved()
         socket.emit.mockClear()
-        click(screen.getAllByRole('button', { name: 'Draw' })[0])
+        click(drawButton())
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-        expect(socket.emit).not.toHaveBeenCalled()
+        expect(socket.emitted('draw_offer')).toEqual([{ game_id: 'g1' }])
     })
 })
 
@@ -1091,13 +1265,14 @@ describe('board controls', () => {
         renderGameWithSoundSwitch()
         await screen.findAllByText(/Alice|Bob/)
         const registrations = socket.on.mock.calls.length
-        click(screen.getAllByTitle('Toggle sound')[0])
+        // F-140: saving a setting is async (the store may be the server), so the click is awaited.
+        await act(async () => { click(screen.getAllByTitle('Toggle sound')[0]) })
         // Was (LEGACY): soundOn was a dependency of the socket effect, so toggling re-emitted join_game.
         expect(socket.emitted('join_game')).toEqual(['g1'])
         expect(socket.on.mock.calls.length).toBe(registrations)
         socket.serverSends('move_made', { game_id: 'g1', from: 'e2', to: 'e4', fen: AFTER_E4, san: 'e4' })
         expect(sounds.playMoveSound).not.toHaveBeenCalled()
-        click(screen.getAllByTitle('Toggle sound')[0])
+        await act(async () => { click(screen.getAllByTitle('Toggle sound')[0]) })
         socket.serverSends('move_made', { game_id: 'g1', from: 'e7', to: 'e5', fen: AFTER_E4_E5, san: 'e5' })
         expect(sounds.playMoveSound).toHaveBeenCalledTimes(1)
     })

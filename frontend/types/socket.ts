@@ -6,6 +6,16 @@
 import type { Game, MoveLogEntry, PlayerColor } from './game';
 import type { Profile } from './profile';
 import type { TimeControl } from './timeControl';
+import type {
+    DrawDeclinedPayload,
+    DrawOfferedPayload,
+    PremoveDiscardedPayload,
+    TakebackAppliedPayload,
+    TakebackDeclinedPayload,
+    TakebackRequestedPayload,
+} from './gameRequests';
+
+export type * from './gameRequests';
 
 type ChallengeColor = PlayerColor | 'random';
 
@@ -95,6 +105,10 @@ export interface ClientToServerEvents {
     join_game: (gameId: string) => void;
     /** Handled by the server; no page emits it today. */
     spectate_game: (gameId: string) => void;
+    /** Stop watching a game (the game page closed); a player's socket is not affected (F-130). */
+    leave_game: (gameId: string) => void;
+    /** How many watch each game, acked as `{ ok, counts }` (F-130). */
+    spectator_counts: (payload: { game_ids: string[] }) => void;
     make_move: (payload: MakeMovePayload) => void;
     send_message: (payload: SendMessagePayload) => void;
     /** There is no client `game_end`: results are decided by the server. */
@@ -105,6 +119,14 @@ export interface ClientToServerEvents {
     challenge_request: (payload: ChallengeRequestPayload) => void;
     challenge_accept: (payload: ChallengeAcceptPayload) => void;
     challenge_decline: (payload: ChallengeDeclinePayload) => void;
+    draw_offer: (payload: GameIdPayload) => void;
+    draw_accept: (payload: GameIdPayload) => void;
+    draw_decline: (payload: GameIdPayload) => void;
+    takeback_request: (payload: GameIdPayload) => void;
+    takeback_accept: (payload: GameIdPayload) => void;
+    takeback_decline: (payload: GameIdPayload) => void;
+    premove_set: (payload: MakeMovePayload) => void;
+    premove_cancel: (payload: GameIdPayload) => void;
 }
 
 // ── server → client ──────────────────────────────────────────────────────────
@@ -143,6 +165,24 @@ export interface GameStateSyncPayload {
     clockActive: boolean;
     whiteId: string;
     blackId: string;
+    /** Viewers watching a live game (F-130); absent when the server could not count them. */
+    spectators?: number;
+    /** Present only while a draw offer stands (ADR F-151). */
+    drawOffer?: { by: PlayerColor };
+    /** Moves played when each side last offered a draw; present once anyone has offered. */
+    lastDrawOfferPly?: Partial<Record<PlayerColor, number>>;
+    /** Present only while a takeback request stands (ADR F-152). */
+    takeback?: { by: PlayerColor; plies: number };
+    /** Each player's "Allow takeback requests" setting, as declared for this game. */
+    takebackPrefs?: Partial<Record<PlayerColor, boolean>>;
+    /** This player's own queued premove; sent to its owner only (ADR F-153). */
+    premove?: { from: string; to: string; promotion?: string };
+}
+
+/** A live game's spectator count changed (F-130). */
+export interface SpectatorsChangedPayload {
+    game_id: string;
+    count: number;
 }
 
 /** An accepted move, broadcast to the room. Every field is computed by the server. */
@@ -205,8 +245,13 @@ export interface GameIdPayload {
     game_id: string;
 }
 
+/** Opponent ratings the matchmaker accepts for this player right now; both null = any rating (F-132). */
+export type SearchWindow = { min: number; max: number } | { min: null; max: null };
+
 export interface ServerToClientEvents {
-    queue_joined: (payload: { position: number; estimated_wait: number }) => void;
+    queue_joined: (payload: { position: number; estimated_wait: number; search_window?: SearchWindow }) => void;
+    /** The player's rating window widened while they wait (F-132). */
+    search_window: (payload: SearchWindow) => void;
     /** Broadcast to every socket. */
     queue_status: (payload: { players_searching: number }) => void;
     match_found: (payload: MatchFoundPayload) => void;
@@ -217,6 +262,12 @@ export interface ServerToClientEvents {
     clock_sync: (payload: ClockSyncPayload) => void;
     move_made: (payload: MoveMadePayload) => void;
     move_rejected: (payload: MoveRejectedPayload) => void;
+    draw_offered: (payload: DrawOfferedPayload) => void;
+    draw_declined: (payload: DrawDeclinedPayload) => void;
+    takeback_requested: (payload: TakebackRequestedPayload) => void;
+    takeback_declined: (payload: TakebackDeclinedPayload) => void;
+    takeback_applied: (payload: TakebackAppliedPayload) => void;
+    premove_discarded: (payload: PremoveDiscardedPayload) => void;
     chat_message: (payload: ChatMessagePayload) => void;
     game_end: (payload: GameEndBroadcast) => void;
     rating_updated: (payload: RatingUpdatedPayload) => void;
@@ -228,4 +279,5 @@ export interface ServerToClientEvents {
     challenge_declined: (payload: { by: string }) => void;
     opponent_disconnected: (payload: { userId: string; timeoutSeconds: number }) => void;
     opponent_reconnected: (payload: { userId: string }) => void;
+    spectators_changed: (payload: SpectatorsChangedPayload) => void;
 }
