@@ -204,7 +204,7 @@ describe('header and overview tab', () => {
         // F-127 (was: About "Games played" = 10): the About card holds the mockup's profile facts.
         expect(screen.getByText('Member since').nextSibling).toHaveTextContent('2023')
         expect(screen.getByText('Favorite player').nextSibling).toHaveTextContent('Not set')
-        expect(screen.getByText('B')).toBeInTheDocument()
+        expect(document.querySelector('img[data-avatar-fallback]')).not.toBeNull() // brand avatar (ADR 0012)
     })
 
     test('tabs are Overview, "Games (N)", Stats, Friends', async () => {

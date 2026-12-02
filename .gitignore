@@ -43,3 +43,6 @@ server/.env.test
 frontend/e2e/.auth/
 frontend/test-results/
 frontend/playwright-report/
+
+# Supabase CLI local state (project ref, pooler URL, versions): machine-specific, never committed
+supabase/.temp/

@@ -1,9 +1,9 @@
 // @ts-check
 /**
  * Liveness, readiness (NODE-21) and the matchmaking queue size
- * (scripts/test-deployment.sh). The Railway healthcheck targets `/readyz`
- * (server/railway.toml); `/api/health` stays for existing monitors and
- * scripts and is the same as `/livez`.
+ * (scripts/test-deployment.sh). On Northflank (docs/deploy/northflank.md) the
+ * liveness probe targets `/api/health` (the same as `/livez`) and the
+ * readiness probe `/readyz`.
  */
 
 const HTTP_UNAVAILABLE = 503;

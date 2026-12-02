@@ -1,4 +1,4 @@
-// Brand colours for renderers that cannot read CSS variables: the next/og share images and icons.
+// Brand colours for code that cannot read CSS variables (the web manifest, app/manifest.ts).
 // Each value is the token of the same name in app/globals.css (a unit test keeps them equal).
 
 export const BRAND_COLORS = {
