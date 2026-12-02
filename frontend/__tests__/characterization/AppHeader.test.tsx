@@ -23,6 +23,13 @@ jest.mock('next/link', () => ({
 }))
 const signOut = jest.fn(async () => ({}))
 jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ auth: { signOut } }) }))
+// Sign-out ends in a full page load to / (ADR 0005), not router.push.
+const fullPageLoad = jest.fn()
+jest.mock('@/features/auth/signup', () => ({
+    ...jest.requireActual('@/features/auth/signup'),
+    fullPageLoad: (url: string) => fullPageLoad(url),
+}))
+const SIGN_OUT_CALL = ['/api/auth/signout', { method: 'POST', credentials: 'same-origin' }]
 
 const socket = createFakeSocket()
 let socketValue: any = socket
@@ -307,7 +314,7 @@ describe('notifications', () => {
 })
 
 describe('account menu and sign out', () => {
-    test('shows name, rounded rapid rating and links; Sign Out signs out then pushes / and refreshes', async () => {
+    test('shows name, rounded rapid rating and links; Sign Out signs out in the browser, then on the server, then fully loads / (ADR 0005, 0006)', async () => {
         render(<AppHeader />)
         click(accountButton())
         const menu = screen.getByRole('menu', { name: 'Account' })
@@ -318,8 +325,9 @@ describe('account menu and sign out', () => {
         expect(within(menu).getByRole('menuitem', { name: 'Settings' })).toHaveAttribute('href', '/settings')
         await act(async () => { click(within(menu).getByRole('menuitem', { name: 'Sign Out' })) })
         expect(signOut).toHaveBeenCalledTimes(1)
-        expect(push).toHaveBeenCalledWith('/')
-        expect(refresh).toHaveBeenCalledTimes(1)
+        expect(fetchMock).toHaveBeenCalledWith(...SIGN_OUT_CALL)
+        expect(fullPageLoad).toHaveBeenCalledWith(`${window.location.origin}/`)
+        expect(push).not.toHaveBeenCalled()
         expect(screen.queryByText('1502 rapid')).toBeNull()
     })
 
@@ -331,7 +339,20 @@ describe('account menu and sign out', () => {
         await act(async () => { click(within(menu).getByRole('menuitem', { name: 'Sign Out' })) })
         expect(signOut).toHaveBeenNthCalledWith(1)
         expect(signOut).toHaveBeenNthCalledWith(2, { scope: 'local' })
-        expect(push).toHaveBeenCalledWith('/')
+        expect(fetchMock).toHaveBeenCalledWith(...SIGN_OUT_CALL)
+        expect(fullPageLoad).toHaveBeenCalledWith(`${window.location.origin}/`)
+    })
+
+    test('sign-out still reloads when the server sign-out cannot be reached (ADR 0006)', async () => {
+        fetchMock.mockImplementation(async (url: string) => {
+            if (url === '/api/auth/signout') throw new TypeError('Failed to fetch')
+            return jsonResponse([])
+        })
+        render(<AppHeader />)
+        click(accountButton())
+        await act(async () => { click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Sign Out' })) })
+        expect(signOut).toHaveBeenCalledTimes(1)
+        expect(fullPageLoad).toHaveBeenCalledWith(`${window.location.origin}/`)
     })
 
     test('clicking a menu link closes it; mousedown outside closes it', () => {

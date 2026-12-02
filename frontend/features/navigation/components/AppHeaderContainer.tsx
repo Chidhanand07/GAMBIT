@@ -1,6 +1,6 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { AppHeader } from '@/components/layout/AppHeader';
 import type { HeaderNotifications, HeaderSession } from '@/components/layout/headerTypes';
 import { useProfile } from '@/components/ProfileProvider';
@@ -11,7 +11,8 @@ import { HEADER_ROUTES, hidesAppHeader, navStateFor } from '../navLinks';
 import { toHeaderNotification } from '../notificationView';
 import type { NavProfile } from '../types';
 import type { Viewer } from '@/types/viewer';
-import { signOutCompletely } from '@/features/auth/signOut';
+import { signOutEverywhere } from '@/features/auth/signOut';
+import { fullPageLoad } from '@/features/auth/signup';
 
 const DEFAULT_RAPID_RATING = 1200;
 
@@ -74,15 +75,14 @@ function useHeaderProfile(seed: Viewer | undefined): { profile: NavProfile | nul
 }
 
 function ConnectedAppHeader({ pathname, seed }: { pathname: string; seed?: Viewer }) {
-    const router = useRouter();
     const { profile, loading } = useHeaderProfile(seed);
     const { onlineCount } = usePresence();
     const notifications = useHeaderNotifications(profile?.id);
 
+    // A full page load, not router.push: the router cache still holds signed-in renders (ADR 0005).
     const signOut = async () => {
-        await signOutCompletely((await loadBrowserClient()).auth);
-        router.push('/');
-        router.refresh();
+        await signOutEverywhere((await loadBrowserClient()).auth);
+        fullPageLoad(new URL('/', window.location.origin).href);
     };
 
     let session: HeaderSession = { status: 'guest' };
