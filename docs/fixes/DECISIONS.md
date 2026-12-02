@@ -3866,3 +3866,27 @@ graph so no server module calls into a client module again.** (Landing 500 fix, 
   a React hook or a client module's export; (2) renders `/` as a Server Component with every client
   module replaced by a renderable, non-callable reference (Flight semantics). Both fail on the old
   code with the production message's cause. The walk found no other server page with the pattern.
+
+## F-171
+
+**Preference reads fail soft: `GET /api/settings` serves the defaults marked `unavailable`; the
+client still treats them as "not loaded" so privacy features stay off.** (Landing PR 1, item 2.)
+
+- **Context.** Production logged `Could not find the table 'public.user_preferences'` (migrations
+  `20261118300000…`/`…300200` not applied on the linked database). `GET /api/settings` answered 500.
+- **Every preference read, and what it does on failure.**
+  - `GET /api/settings` (owner's row): was 500 → now 200 with the defaults, `stored: false`,
+    `unavailable: true`, and a `console.warn` with the database message (which never reaches the
+    client).
+  - Settings store (`features/settings/store.ts`): an `unavailable` payload rejects the load, as a 500
+    did, so `SettingsProvider` keeps `status: 'error'` with the default preferences: pages render,
+    and privacy features that wait for a successful load (presence) stay off. It also does not
+    upload the browser's play settings over a row that may exist.
+  - `listSpectatorBlockers` → `/api/games/live`: already 200 `[]` (fail closed: a no-spectators game
+    is never listed). Unchanged.
+  - `wantsNotification`: already "no notification". Unchanged.
+  - Game server `preferencesService`: challenges/spectators refused, gameplay switches off (fail
+    closed, logged). Unchanged.
+- **Why not plain defaults on the client.** Defaults say "show me online / allow spectators"; using
+  them as the user's choices while the row is unreadable would override a user who turned them off.
+- **PATCH stays a 500** when the write fails: a save that did not happen must not look saved.

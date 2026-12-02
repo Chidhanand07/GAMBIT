@@ -9,6 +9,7 @@ import { GET, PATCH } from '@/app/api/settings/route'
 import { GET as liveGames } from '@/app/api/games/live/route'
 import { POST as sendFriendRequest } from '@/app/api/friends/request/route'
 import { db, forgeCookie, json, req, resetHarness, signInWithCookie, supabaseJsMock, supabaseSsrMock, uid } from '../helpers/routeHarness'
+import { DEFAULT_ACCOUNT_PREFERENCES } from '@/lib/preferences'
 
 beforeEach(() => {
     resetHarness()
@@ -77,11 +78,20 @@ describe('GET /api/settings', () => {
         expect(supabaseSsrMock.createServerClient).toHaveBeenCalled()
     })
 
-    test('database error → 500 without the database message', async () => {
+    test('database error (e.g. the table is missing) → 200 with the defaults marked unavailable, a warning, no database message (F-171)', async () => {
         signInWithCookie(uid('me'))
-        db.queue('user_preferences', { data: null, error: { message: 'relation secret' } })
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        db.queue('user_preferences', {
+            data: null,
+            error: { code: 'PGRST205', message: "Could not find the table 'public.user_preferences' in the schema cache" },
+        })
         const res = await json(await GET())
-        expect(res).toEqual({ status: 500, body: { error: 'Could not load settings' } })
+        expect(res.status).toBe(200)
+        expect(res.body).toMatchObject({ stored: false, unavailable: true, play: {} })
+        expect(res.body).toMatchObject(DEFAULT_ACCOUNT_PREFERENCES)
+        expect(JSON.stringify(res.body)).not.toContain('user_preferences')
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('[api/settings]'), expect.stringContaining('user_preferences'))
+        warn.mockRestore()
     })
 })
 

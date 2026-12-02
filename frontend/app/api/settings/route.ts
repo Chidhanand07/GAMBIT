@@ -16,14 +16,16 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_SERVER_ERROR = 500;
 
 // GET /api/settings — my preferences; `stored: false` (and the defaults) until I first save.
+// Fails soft (ADR F-171): when the row cannot be read (e.g. user_preferences is missing because a
+// migration was not applied), the defaults come back marked `unavailable`, never a 500.
 export async function GET() {
     const auth = await requireUser();
     if (!auth.ok) return auth.response;
 
     const { data, error } = await getOwnPreferences(await createUserClient(), auth.userId);
     if (error) {
-        console.error('[api/settings] read failed:', error.message);
-        return NextResponse.json({ error: 'Could not load settings' }, { status: HTTP_SERVER_ERROR });
+        console.warn('[api/settings] preferences unavailable, serving the defaults:', error.message);
+        return NextResponse.json({ ...toPreferencesPayload(null), unavailable: true });
     }
     return NextResponse.json(toPreferencesPayload(data as Record<string, unknown> | null));
 }
