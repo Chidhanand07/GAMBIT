@@ -14,13 +14,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { hasUseClientDirective } = require('./useClientDirective.cjs');
+
 const EXTENSIONS = ['', '.tsx', '.ts', '/index.tsx', '/index.ts'];
-// A // comment runs to the end of its line: otherwise backtracking could stop inside a comment
-// that merely mentions the directive ("No 'use client' here") and match it.
-const DIRECTIVE = /^(?:\s*(?:\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/))*\s*['"]use client['"]/;
 const clientFiles = new Map();
 
-const isClientSource = (text) => DIRECTIVE.test(text);
+const isClientSource = hasUseClientDirective;
 
 function resolve(spec, fromFile, root) {
     let base;

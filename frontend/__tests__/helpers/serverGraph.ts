@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+// The same check the lint rule uses (a linear scan, ADR 0001).
+const { hasUseClientDirective } = require('../../eslint-rules/useClientDirective.cjs');
 
 // The Server Component side of the module graph (F-170). Next renders every module reached from an
 // app/ file without crossing a 'use client' file on the server; a 'use client' module is a boundary
@@ -14,10 +16,7 @@ const IMPORT =
     /(?:^|\n)\s*(?:import|export)\s+(type\s+)?([^'";]*?)\s*from\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s+['"]([^'"]+)['"]/g;
 
 /** True when the file starts (after comments and blank lines) with the 'use client' directive. */
-export function isClientModule(source: string): boolean {
-    // Same pattern as eslint-rules/no-client-module-import.cjs: a // comment ends at its newline.
-    return /^(?:\s*(?:\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/))*\s*['"]use client['"]/.test(source);
-}
+export const isClientModule: (source: string) => boolean = hasUseClientDirective;
 
 /** `spec` imported from `from`, as an absolute file path, or null for packages. */
 export function resolveImport(spec: string, from: string): string | null {
@@ -89,7 +88,8 @@ function stripComments(source: string): string {
 }
 
 const IMPORT_STATEMENT = /(?:^|\n)\s*(?:import|export)\s[^;]*?from\s*['"][^'"]+['"];?/g;
-const escape = (name: string) => name.replace(/[$]/g, '\\$&');
+/** `name` as a literal inside a RegExp: every metacharacter (and the backslash) escaped. */
+const escape = (name: string) => name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 
 /**
  * The client module's exports that `code` (a server module) uses as values. On the server a
