@@ -3,10 +3,29 @@
 // does not mention keep their identity so effects keyed on them re-run at the same moments.
 import { Chess, type Square } from 'chess.js';
 import type { GameWithPlayers, PlayerColor, SeatColor } from '@/types/game';
+import {
+    allClearedRequests,
+    clearedRequests,
+    createInitialRequests,
+    requestHandlers,
+    type RequestsAction,
+    type RequestsState,
+} from './requests';
 
 export interface MovePair {
     from: Square;
     to: Square;
+}
+
+/** The position a takeback returned to (ADR F-152), from the server's `takeback_applied`. */
+export interface RestoredPosition {
+    fen: string;
+    fens: string[];
+    sans: string[];
+    lastMove: MovePair | null;
+    whiteMs: number;
+    blackMs: number;
+    clockActive: boolean;
 }
 
 export interface GameOverInfo {
@@ -17,12 +36,15 @@ export interface GameOverInfo {
 export interface ChatLine {
     from: string;
     text: string;
+    /** The sender's id as verified by the server (absent on older payloads). */
+    fromUserId?: string;
 }
 
-export type SidebarTab = 'Moves' | 'Engine' | 'Chat';
 export type RematchState = 'idle' | 'sent' | 'received' | 'declined';
+/** The open confirmation dialog (Game.dc.html Draw / Resign), if any. */
+export type ConfirmDialog = 'draw' | 'resign' | null;
 
-export interface GameState {
+export interface GameState extends RequestsState {
     fen: string;
     gameData: GameWithPlayers | null;
     myColor: SeatColor;
@@ -34,31 +56,31 @@ export interface GameState {
     /** null = live position. */
     viewIndex: number | null;
     flipped: boolean;
-    soundOn: boolean;
-    activeTab: SidebarTab;
     chatMsg: string;
     chatLog: ChatLine[];
     connected: boolean;
     pendingPromotion: MovePair | null;
     whiteRatingChange: number | null;
     blackRatingChange: number | null;
-    showGameOverModal: boolean;
     /** Seconds. */
     whiteTime: number;
     blackTime: number;
     gameOver: GameOverInfo | null;
     rematchState: RematchState;
     rematchFromUser: string;
-    resignConfirm: boolean;
+    confirm: ConfirmDialog;
+    /** Focus mode: the board centred, the side panels hidden (Game.dc.html). */
+    focus: boolean;
     /** Set by the server after the first move; the display clock only ticks while true. */
     clockActive: boolean;
+    /** Viewers watching ("N watching"); null until the server has said (F-130). */
+    spectators: number | null;
 }
 
 const DEFAULT_CLOCK_SECONDS = 600;
 const MS_PER_SECOND = 1000;
 /** clock_sync overrides the local clock only when it has drifted further than this from the server. */
 export const CLOCK_SYNC_TOLERANCE_MS = 500;
-const WELCOME_LINE: ChatLine = { from: 'System', text: 'Game started. Good luck!' };
 
 export function createInitialGameState(): GameState {
     return {
@@ -72,22 +94,22 @@ export function createInitialGameState(): GameState {
         fenSnapshots: [],
         viewIndex: null,
         flipped: false,
-        soundOn: true,
-        activeTab: 'Moves',
         chatMsg: '',
-        chatLog: [WELCOME_LINE],
+        chatLog: [],
         connected: true,
         pendingPromotion: null,
         whiteRatingChange: null,
         blackRatingChange: null,
-        showGameOverModal: false,
         whiteTime: DEFAULT_CLOCK_SECONDS,
         blackTime: DEFAULT_CLOCK_SECONDS,
         gameOver: null,
         rematchState: 'idle',
         rematchFromUser: '',
-        resignConfirm: false,
+        confirm: null,
+        focus: false,
         clockActive: false,
+        spectators: null,
+        ...createInitialRequests(),
     };
 }
 
@@ -103,10 +125,13 @@ export type GameAction =
           whiteMs: number;
           blackMs: number;
           clockActive: boolean;
+          spectators?: number;
       }
     | { type: 'clockActivated' }
+    | { type: 'spectatorsChanged'; count: number }
     | { type: 'moveReceived'; fen: string; from: Square; to: Square; san: string; whiteMs?: number; blackMs?: number }
     | { type: 'moveCommitted'; fen: string; from: Square; to: Square }
+    | { type: 'takebackApplied'; restored: RestoredPosition }
     | { type: 'moveRejected' }
     | { type: 'squareSelected'; square: Square; dests: Square[] }
     | { type: 'selectionCleared' }
@@ -115,7 +140,6 @@ export type GameAction =
     | { type: 'clockSynced'; whiteMs: number; blackMs: number }
     | { type: 'clockTicked'; side: string }
     | { type: 'gameEnded'; info: GameOverInfo }
-    | { type: 'gameOverModalShown'; visible: boolean }
     | { type: 'ratingChanged'; side: PlayerColor; change: number }
     | { type: 'chatReceived'; line: ChatLine }
     | { type: 'chatDraftChanged'; text: string }
@@ -123,10 +147,10 @@ export type GameAction =
     | { type: 'rematchReceived'; fromUsername: string }
     | { type: 'rematchExpired' }
     | { type: 'rematchStateSet'; value: RematchState }
-    | { type: 'resignConfirmSet'; value: boolean }
-    | { type: 'tabSelected'; tab: SidebarTab }
-    | { type: 'soundToggled' }
-    | { type: 'flipToggled' };
+    | { type: 'confirmSet'; value: ConfirmDialog }
+    | { type: 'focusToggled' }
+    | { type: 'flipToggled' }
+    | RequestsAction;
 
 type ActionOf<K extends GameAction['type']> = Extract<GameAction, { type: K }>;
 type Handlers = { [K in GameAction['type']]: (state: GameState, action: ActionOf<K>) => GameState };
@@ -140,6 +164,13 @@ const msToSeconds = (ms: number) => Math.round(ms / MS_PER_SECOND);
  */
 function syncedSeconds(prev: number, ms: number): number {
     return Math.abs(prev * MS_PER_SECOND - ms) > CLOCK_SYNC_TOLERANCE_MS ? msToSeconds(ms) : prev;
+}
+
+/** The colour to move in a FEN ('w' → white); null for a FEN without a side field. */
+function sideToMoveOf(fen: string): PlayerColor | null {
+    const side = fen.split(' ')[1];
+    if (side === 'w') return 'white';
+    return side === 'b' ? 'black' : null;
 }
 
 /** Fresh empty destination list each time, as the legacy `setLegalDests([])` did. */
@@ -161,11 +192,16 @@ const handlers: Handlers = {
         whiteTime: msToSeconds(a.whiteMs),
         blackTime: msToSeconds(a.blackMs),
         clockActive: a.clockActive,
+        ...(a.spectators === undefined ? {} : { spectators: a.spectators }),
     }),
     clockActivated: (s) => ({ ...s, clockActive: true }),
+    spectatorsChanged: (s, a) => ({ ...s, spectators: a.count }),
     moveReceived: (s, a) => ({
         ...s,
         ...noSelection(),
+        ...clearedRequests(),
+        // The opponent's move resolves my premove (the server played or dropped it); my own does not.
+        premove: sideToMoveOf(a.fen) === s.myColor ? null : s.premove,
         fen: a.fen,
         fenSnapshots: [...s.fenSnapshots, a.fen],
         viewIndex: null,
@@ -180,6 +216,21 @@ const handlers: Handlers = {
         fen: a.fen,
         lastMove: { from: a.from, to: a.to },
         pendingPromotion: null,
+    }),
+    // The server rolled the game back: its position, history and clocks replace ours.
+    takebackApplied: (s, { restored: r }) => ({
+        ...s,
+        ...noSelection(),
+        ...allClearedRequests(),
+        fen: r.fen,
+        fenSnapshots: r.fens,
+        moveList: r.sans,
+        lastMove: r.lastMove,
+        viewIndex: null,
+        pendingPromotion: null,
+        whiteTime: msToSeconds(r.whiteMs),
+        blackTime: msToSeconds(r.blackMs),
+        clockActive: r.clockActive,
     }),
     // The server refused the optimistic move; game_state_sync (sent right after) restores the position.
     moveRejected: (s) => ({ ...s, ...noSelection(), lastMove: null, pendingPromotion: null }),
@@ -196,8 +247,13 @@ const handlers: Handlers = {
         a.side === 'w'
             ? { ...s, whiteTime: Math.max(0, s.whiteTime - 1) }
             : { ...s, blackTime: Math.max(0, s.blackTime - 1) },
-    gameEnded: (s, a) => ({ ...s, gameOver: { result: a.info.result, reason: a.info.reason } }),
-    gameOverModalShown: (s, a) => ({ ...s, showGameOverModal: a.visible }),
+    // A confirmation still open when the game ends no longer applies.
+    gameEnded: (s, a) => ({
+        ...s,
+        ...allClearedRequests(),
+        confirm: null,
+        gameOver: { result: a.info.result, reason: a.info.reason },
+    }),
     ratingChanged: (s, a) =>
         a.side === 'white' ? { ...s, whiteRatingChange: a.change } : { ...s, blackRatingChange: a.change },
     chatReceived: (s, a) => ({ ...s, chatLog: [...s.chatLog, a.line] }),
@@ -206,10 +262,10 @@ const handlers: Handlers = {
     rematchReceived: (s, a) => ({ ...s, rematchFromUser: a.fromUsername, rematchState: 'received' }),
     rematchExpired: (s) => (s.rematchState === 'received' ? { ...s, rematchState: 'idle' } : s),
     rematchStateSet: (s, a) => ({ ...s, rematchState: a.value }),
-    resignConfirmSet: (s, a) => ({ ...s, resignConfirm: a.value }),
-    tabSelected: (s, a) => ({ ...s, activeTab: a.tab }),
-    soundToggled: (s) => ({ ...s, soundOn: !s.soundOn }),
+    confirmSet: (s, a) => ({ ...s, confirm: a.value }),
+    focusToggled: (s) => ({ ...s, focus: !s.focus }),
     flipToggled: (s) => ({ ...s, flipped: !s.flipped }),
+    ...requestHandlers,
 };
 
 export function gameReducer(state: GameState, action: GameAction): GameState {

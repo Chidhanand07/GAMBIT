@@ -1,6 +1,5 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { RatingField } from '@/types/timeControl';
 import { createAdminClient } from './supabase';
 
 /** Starting rating in every speed bucket for a brand-new profile. */
@@ -9,9 +8,8 @@ const DEFAULT_RATING = 1200;
 const MAX_USERNAME_SUFFIX = 99;
 const MAX_USERNAME_BASE_LENGTH = 15;
 
-const STATS_COLUMNS =
-    'id, games_played, wins, losses, draws, rating_bullet, rating_blitz, rating_rapid, rating_classical';
-const LEADERBOARD_SIZE = 50;
+const STATS_COLUMNS = `id, games_played, wins, losses, draws, rating_bullet, rating_blitz, rating_rapid, rating_classical,
+    rated_games_bullet, rated_games_blitz, rated_games_rapid, rated_games_classical`;
 
 /** Columns of a freshly created profile row (signup, /api/profile/me auto-create, OAuth). */
 export function newProfileRow(id: string, username: string) {
@@ -35,6 +33,20 @@ export function findProfileIdByUsername(admin: SupabaseClient, username: string)
     return admin.from('profiles').select('id').eq('username', username).maybeSingle();
 }
 
+/** `_` is a LIKE wildcard and may appear in a username; `%`, `*` and `\\` cannot (schemas.usernameParam). */
+const escapeLike = (text: string) => text.replace(/\\/g, '\\\\').replace(/_/g, '\\_');
+/** Two rows are enough to tell "one match" from "several names that differ only in case". */
+const CASE_INSENSITIVE_MATCH_LIMIT = 2;
+
+/** `{ id, username }` of the profiles whose username equals `username` ignoring case (at most two). */
+export function findProfilesByUsernameIgnoringCase(admin: SupabaseClient, username: string) {
+    return admin
+        .from('profiles')
+        .select('id, username')
+        .ilike('username', escapeLike(username))
+        .limit(CASE_INSENSITIVE_MATCH_LIMIT);
+}
+
 /** Full profile row by id. */
 export function getProfileById(admin: SupabaseClient, id: string) {
     return admin.from('profiles').select('*').eq('id', id).maybeSingle();
@@ -56,6 +68,13 @@ export interface ProfilePatch {
     bio?: string | null;
     country?: string | null;
     avatarUrl?: string | null;
+    city?: string | null;
+    website?: string | null;
+    favoriteOpening?: string | null;
+    favoritePlayer?: string | null;
+    pronouns?: string | null;
+    playingStyle?: string | null;
+    experience?: string | null;
 }
 
 const PATCH_COLUMNS: Readonly<Record<keyof ProfilePatch, string>> = {
@@ -63,6 +82,13 @@ const PATCH_COLUMNS: Readonly<Record<keyof ProfilePatch, string>> = {
     bio: 'bio',
     country: 'country',
     avatarUrl: 'avatar_url',
+    city: 'city',
+    website: 'website',
+    favoriteOpening: 'favorite_opening',
+    favoritePlayer: 'favorite_player',
+    pronouns: 'pronouns',
+    playingStyle: 'playing_style',
+    experience: 'experience',
 };
 
 /**
@@ -81,7 +107,8 @@ export function profileUpdateFromPatch(patch: ProfilePatch): Record<string, stri
 /**
  * Updates the caller's own profile and returns the updated row. `userClient` is the caller's
  * session client (createUserClient): the `profiles_update` policy and the column grants
- * (display_name, bio, country, avatar_url) decide what may change, not the service role.
+ * (display_name, bio, country, avatar_url and the F-127 public-profile fields) decide what may
+ * change, not the service role.
  */
 export function updateProfile(userClient: SupabaseClient, id: string, fields: Record<string, unknown>) {
     return userClient.from('profiles').update(fields).eq('id', id).select().single();
@@ -90,15 +117,6 @@ export function updateProfile(userClient: SupabaseClient, id: string, fields: Re
 /** Inserts a new profile row (no returning select). */
 export function insertProfile(admin: SupabaseClient, row: Record<string, unknown>) {
     return admin.from('profiles').insert(row);
-}
-
-/** Top 50 profiles by one rating column, best first. */
-export function listLeaderboard(admin: SupabaseClient, field: RatingField) {
-    return admin
-        .from('profiles')
-        .select(`username, display_name, ${field}, games_played, wins, losses, draws`)
-        .order(field, { ascending: false })
-        .limit(LEADERBOARD_SIZE);
 }
 
 /** Email local part with non-word characters replaced by `_`, max 15 chars, else "player". */

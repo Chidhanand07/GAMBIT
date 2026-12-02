@@ -1,7 +1,8 @@
 'use client'
 
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { loadBrowserClient } from '@/lib/supabase/lazyClient'
+import { hasBrowserSession } from '@/lib/supabase/session'
 
 interface Profile {
     id: string
@@ -50,6 +51,12 @@ export default function ProfileProvider({ children }: { children: React.ReactNod
         const requestedIn = generation.current
         const isCurrent = () => requestedIn === generation.current
         try {
+            // No session in this browser: nothing to ask the server for (a guest would get a 401,
+            // which browsers log as a console error on every public page; F-111).
+            if (!(await hasBrowserSession())) {
+                if (isCurrent()) setProfile(null)
+                return
+            }
             const res = await fetch('/api/profile/me')
             const next = res.ok ? await res.json() : null
             if (isCurrent()) setProfile(next)
@@ -68,17 +75,27 @@ export default function ProfileProvider({ children }: { children: React.ReactNod
     // SIGNED_OUT after failing to refresh. Catch that and clear profile so the
     // stale token doesn't keep hammering Supabase with 400/429 errors.
     useEffect(() => {
-        const supabase = createClient()
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-            if (event === 'SIGNED_OUT') {
-                generation.current += 1
-                setProfile(null)
-                setLoading(false)
-            } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-                void fetchProfile()
-            }
-        })
-        return () => subscription.unsubscribe()
+        let unsubscribe: (() => void) | null = null
+        let active = true
+        loadBrowserClient()
+            .then((supabase) => {
+                if (!active) return
+                const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+                    if (event === 'SIGNED_OUT') {
+                        generation.current += 1
+                        setProfile(null)
+                        setLoading(false)
+                    } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+                        void fetchProfile()
+                    }
+                })
+                unsubscribe = () => subscription.unsubscribe()
+            })
+            .catch(() => {})
+        return () => {
+            active = false
+            unsubscribe?.()
+        }
     }, [fetchProfile])
 
     return (
