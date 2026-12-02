@@ -3893,23 +3893,8 @@ client still treats them as "not loaded" so privacy features stay off.** (Landin
 
 ## F-172
 
-**A pending-migrations check: `scripts/pending-migrations.js`, a CI job, and DEPLOY.md §9a.**
-(Landing PR 1, item 2.)
-
-- **Context.** `user_preferences` existed in `supabase/migrations` but not in the production
-  database. The existing drift check (`scripts/schema-drift.sh`) prints `migration list` for
-  information only and needs Docker; nothing failed on an unapplied migration.
-- **Options.** (a) make `schema-drift.sh` parse `migration list` (its table layout is not a stable
-  interface, as the script itself notes); (b) a start-up probe in the game server (the service-role
-  key cannot read `supabase_migrations` through PostgREST, so it could only guess from tables);
-  (c) read `supabase_migrations.schema_migrations` with one read-only query through the Management
-  API and diff it against the file versions.
-- **Decision.** (c), with Node built-ins only. Exit 0/1/2 like `schema-drift.sh` (2 = could not
-  check, never "clean"). CI: job `Pending migrations (Supabase)` in `schema-drift.yml`, also on
-  push to `main` touching `supabase/migrations/**`, so a merged-but-unapplied migration is reported
-  the same day. Not a PR check (needs secrets), like the drift job.
-- **Unverified.** Not run against a real project from here (no credentials); the endpoint and body
-  follow the Management API reference.
+Superseded by docs/adr/0003-local-only-migration-drift-check.md: the CI job that queried the
+production project's migration table was removed; drift is checked locally with `npm run db:drift`.
 
 ## F-173
 

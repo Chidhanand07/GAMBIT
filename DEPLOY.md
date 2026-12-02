@@ -618,31 +618,6 @@ The script runs `supabase db diff --remote --schema public` (`--linked` on CLI 2
 
 > Not yet verified: the script and workflow follow the Supabase CLI v3.1.0 reference but have not been run against a real project. Confirm the first manual run before relying on the schedule.
 
-### 9a. Check for pending migrations
-
-A migration that is merged but never applied breaks the app at runtime (production once logged
-`Could not find the table 'public.user_preferences'`). `scripts/pending-migrations.js` lists every
-file in `supabase/migrations` whose version is missing from the linked project's
-`supabase_migrations.schema_migrations`. It is read-only (one SELECT through the Management API) and
-needs neither Docker nor the database password.
-
-```bash
-SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... npm run check:migrations
-# exit 0 = all applied, 1 = pending (each file is listed), 2 = could not check (not "clean")
-```
-
-**In CI:** job `Pending migrations (Supabase)` in the `Schema drift` workflow: daily, on
-**Run workflow**, and on every push to `main` that changes `supabase/migrations/**`. It uses the
-`SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROJECT_REF` secrets (section 8c) and passes with a "skipped"
-notice until both exist.
-
-**When it lists migrations:** apply them with the normal deploy (`supabase link <ref>` then
-`supabase db push`), never by pasting SQL into the dashboard (SEC-08). Until then the app degrades:
-`/api/settings` serves the defaults (ADR F-171).
-
-> Not yet verified against a real project: written to the Management API's
-> `POST /v1/projects/{ref}/database/query` endpoint. Confirm the first manual run.
-
 ---
 
 ## 10. Re-run Stored Game Reviews (after the evaluation-perspective fix)
