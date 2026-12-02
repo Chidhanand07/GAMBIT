@@ -159,7 +159,7 @@ seams.py            late-bound dependency lookup through `main`
 engine.py           Stockfish pool (bounded admission: busy → 503 "Engine busy" + Retry-After)
 computer_engine.py  MAVERICK computer opponent: style model supervised by Stockfish
 style_engine.py     style-model loading and /style-move
-model.py            style policy network and board encoding; weights in style_model.pt
+model.py            board encoding and move space (no torch); style_policy.py runs the network in numpy (style_model.npz)
 routers/            health, moves, fen (FEN/move validation), analysis, computer  (APIRouter)
 services/
   perspective.py    the one evaluation-perspective convention (scores are White's view)

@@ -12,6 +12,6 @@ httpx==0.27.2
 # supabase's realtime client imports websockets.asyncio (websockets >= 13) but does not
 # require it strictly, so an upgrade in place can keep an older copy. Pin it.
 websockets==15.0.1
---extra-index-url https://download.pytorch.org/whl/cpu
-torch
+# MAVERICK inference is numpy only (style_policy.py, ADR 0015). torch is dev-only:
+# requirements-dev.txt. Do not add it here, it was ~250 MB of the 512 MB budget.
 numpy

@@ -251,12 +251,15 @@ the model download pair; values marked `sync: false` there are entered in the da
 | `ENGINE_SHARED_SECRET` | **yes** | empty | Callers must send it as `X-Engine-Key`. While it is empty every endpoint except `GET /health` answers 503; a wrong key gets 401. Same value on Railway and Vercel (`openssl rand -hex 32`). | yes |
 | `SUPABASE_URL` | yes, for reviews | empty | Project URL. Used to check that a game exists and is completed, and to write its review. | no |
 | `SUPABASE_SECRET_KEY` | yes, for reviews | empty | Secret key (`sb_secret_…`). Fallback: `SUPABASE_SERVICE_KEY`. Without URL and key, `POST /analyse-game` answers 503 "Game lookup unavailable" and no review is stored. | yes |
-| `STOCKFISH_POOL_SIZE` | no | `4` (`render.yaml` sets `2`) | Number of Stockfish instances. `2` on the free tier. | no |
+| `STOCKFISH_POOL_SIZE` | no | `1` (`render.yaml` sets `1`) | Number of Stockfish instances. Each is a separate process with its own NNUE network and hash table, so this is the biggest memory dial: keep `1` on the 512 MB free plan (ADR 0016). | no |
+| `STOCKFISH_THREADS` | no | `1` | UCI `Threads` sent to every instance. | no |
+| `STOCKFISH_HASH_MB` | no | `16` | UCI `Hash` (MB) sent to every instance. | no |
+| `MEMORY_LIMIT_MB` | no | `512` | The container's memory budget. One structured `memory_high` warning is logged each time usage crosses 80% of it (ADR 0017). Raise it with the plan. | no |
 | `ENGINE_MAX_QUEUE` | no | `2 × STOCKFISH_POOL_SIZE` | Requests allowed to **wait** for an instance beyond those in use. Beyond it: 503 `{"detail":"Engine busy"}` with `Retry-After`. | no |
 | `ENGINE_QUEUE_TIMEOUT_SECONDS` | no | `5` | Longest wait for an instance before 503 "Engine busy". Must be > 0 (the engine refuses to start otherwise). `GET /health` never waits; post-game reviews are checked when requested and then wait. | no |
 | `STOCKFISH_PATH` | no | `stockfish` on `PATH` | Do not set on Render: the Dockerfile sets `/usr/games/stockfish` (3b). | no |
-| `STYLE_MODEL_PATH` | no | `style_model.pt` (app directory) | Where the MAVERICK weights are read from / downloaded to. | no |
-| `MAVERICK_MODEL_URL` | no | empty | https URL to download the weights from when the file is missing (3e). Leave empty while `style_model.pt` ships in the image. Never put a token in it. | no |
+| `STYLE_MODEL_PATH` | no | `style_model.npz` (app directory) | Where the MAVERICK weights (numpy export, ADR 0015) are read from / downloaded to. | no |
+| `MAVERICK_MODEL_URL` | no | empty | https URL to download the weights from when the file is missing (3e). Leave empty while `style_model.npz` ships in the image. Never put a token in it. | no |
 | `MAVERICK_MODEL_SHA256` | with `MAVERICK_MODEL_URL` | empty | SHA-256 the downloaded file must have (3e). When set, a file already on disk must match it too. | no |
 | `PORT` | set by Render | `8001` | The container listens on it (`uvicorn … --port ${PORT:-8001}` in the Dockerfile). | no |
 
@@ -272,22 +275,32 @@ Railway and on Vercel.
 
 > **Note**: Render free tier spins down after 15 min of inactivity. Upgrade to Starter ($7/mo) to keep it always-on.
 
-### 3e. The MAVERICK style model (`style_model.pt`)
-The computer opponent's "plays like me" network is the file `chess-engine/style_model.pt`
-(about 26 MB). It is **tracked in git**, so the Docker image contains it and nothing has to
-be uploaded: leave `MAVERICK_MODEL_URL` and `MAVERICK_MODEL_SHA256` empty.
+### 3e. The MAVERICK style model (`style_model.npz`)
+The computer opponent's "plays like me" network runs in numpy, without torch (ADR 0015). The
+runtime file is `chess-engine/style_model.npz` (about 26 MB, float32 arrays only). It is exported
+from the training checkpoint `chess-engine/style_model.pt` by a dev-only script:
+
+```bash
+cd chess-engine && pip install -r requirements-dev.txt   # dev only: brings torch
+python scripts/export_style_model.py                       # style_model.pt -> style_model.npz
+python -m pytest -q tests/test_style_policy_equivalence.py # numpy == torch on 200+ positions
+```
+
+Both files are **tracked in git**. The image ships only `style_model.npz` (`.dockerignore` leaves
+the `.pt` out), so nothing has to be uploaded: leave `MAVERICK_MODEL_URL` and
+`MAVERICK_MODEL_SHA256` empty. Both variables now refer to the **`.npz`** file.
 
 The download is the fallback for an image that does not contain the file (for example if the
 weights are later taken out of git, or to roll out new weights without a commit):
 
 1. Compute the checksum of the exact file you are going to host:
    ```bash
-   shasum -a 256 style_model.pt        # Linux: sha256sum style_model.pt
+   shasum -a 256 style_model.npz        # Linux: sha256sum style_model.npz
    ```
 2. Upload the file somewhere that serves it over **https** at a stable, direct URL (a
-   `curl -L <url> -o check.pt` must give back the same bytes): a GitHub Release asset of this
+   `curl -L <url> -o check.npz` must give back the same bytes): a GitHub Release asset of this
    repository, a public Supabase Storage bucket, Cloudflare R2 / S3, or a Hugging Face model
-   repository (`…/resolve/main/style_model.pt`). The URL must work without credentials; do not
+   repository (`…/resolve/main/style_model.npz`). The URL must work without credentials; do not
    put a token in it.
 3. On Render set `MAVERICK_MODEL_URL` to that URL and `MAVERICK_MODEL_SHA256` to the 64 hex
    characters from step 1, then redeploy.

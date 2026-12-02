@@ -63,7 +63,8 @@ def test_the_image_does_not_ship_local_environments_or_secrets():
     ignored = read(ENGINE_DIR, ".dockerignore").split()
     for entry in ("venv", ".venv", ".env", "tests"):
         assert entry in ignored
-    assert "style_model.pt" not in ignored  # the tracked weights ship in the image
+    assert "style_model.npz" not in ignored  # the runtime weights ship in the image
+    assert "style_model.pt" in ignored  # the torch checkpoint is dev-only (ADR 0015)
 
 
 def test_config_reads_the_model_download_settings():
@@ -88,5 +89,5 @@ def test_the_model_download_settings_are_in_the_render_blueprint():
 
 def test_the_deploy_guide_explains_the_manual_model_upload():
     deploy = read(REPO_ROOT, "DEPLOY.md")
-    assert "shasum -a 256 style_model.pt" in deploy
+    assert "shasum -a 256 style_model.npz" in deploy
     assert "apt-get install -y stockfish && pip install" not in deploy  # the old native build

@@ -27,10 +27,10 @@ from services.model_store import (
 )
 
 START = chess.STARTING_FEN
-URL = "https://models.example.test/style_model.pt"
+URL = "https://models.example.test/style_model.npz"
 GOOD = b"genuine weights"
 GOOD_SHA = hashlib.sha256(GOOD).hexdigest()
-REAL_MODEL = os.path.join(os.path.dirname(__file__), "..", "style_model.pt")
+REAL_MODEL = os.path.join(os.path.dirname(__file__), "..", "style_model.npz")
 
 
 class Downloader:
@@ -56,7 +56,7 @@ def never(url, dest):
 
 @pytest.fixture
 def path(tmp_path):
-    return str(tmp_path / "style_model.pt")
+    return str(tmp_path / "style_model.npz")
 
 
 def leftovers(path):
@@ -123,7 +123,7 @@ def test_missing_with_a_url_is_downloaded_and_verified(path):
     assert ensure_model(path, URL, GOOD_SHA, download=dl) == MODEL_READY
     assert open(path, "rb").read() == GOOD
     assert dl.calls[0][0] == URL
-    assert leftovers(path) == ["style_model.pt"]  # no partial file left behind
+    assert leftovers(path) == ["style_model.npz"]  # no partial file left behind
 
 
 @pytest.mark.parametrize("sha", ["", "   ", "abc123", "z" * 64, GOOD_SHA + "00", "sha256:" + GOOD_SHA])
@@ -178,7 +178,7 @@ def fresh_style_engine(monkeypatch, tmp_path):
     """style_engine as at process start, pointed at an empty directory, with no network."""
     monkeypatch.setattr(style_engine, "_model", None)
     monkeypatch.setattr(style_engine, "_model_status", None)
-    monkeypatch.setattr(style_engine, "MODEL_PATH", str(tmp_path / "style_model.pt"))
+    monkeypatch.setattr(style_engine, "MODEL_PATH", str(tmp_path / "style_model.npz"))
     monkeypatch.setattr(style_engine, "MODEL_URL", "")
     monkeypatch.setattr(style_engine, "MODEL_SHA256", "")
     monkeypatch.setattr(style_engine, "download_model", never)

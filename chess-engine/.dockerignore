@@ -12,3 +12,5 @@ requirements-dev.txt
 pytest.ini
 ruff.toml
 *.download
+# The torch checkpoint (dev only): the image ships its numpy export instead (ADR 0015).
+style_model.pt

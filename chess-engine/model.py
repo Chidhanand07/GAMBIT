@@ -12,15 +12,13 @@ OUTPUT REPRESENTATION:
   majority of real promotions are to queen anyway); under-promotions are rare
   enough in real games that we don't dedicate output classes to them here.
 
-This keeps the model small enough to train comfortably on an M1 (MPS) while
-still being a real position -> move-distribution policy network, not a lookup
-table.
+This module is runtime code and imports no torch (ADR 0015). The network
+definition used for training and export is dev-only: scripts/torch_policy.py.
+Inference runs in numpy: style_policy.py.
 """
 
 import chess
 import numpy as np
-import torch
-import torch.nn as nn
 
 NUM_MOVE_CLASSES = 64 * 64  # from_square * 64 + to_square
 
@@ -78,49 +76,3 @@ def legal_move_mask(fen: str) -> np.ndarray:
     for move in board.legal_moves:
         mask[move_to_index(move.uci())] = True
     return mask
-
-
-class StylePolicyNet(nn.Module):
-    """
-    Small CNN policy network: board position -> move-class logits.
-
-    Architecture: a handful of conv blocks over the 13x8x8 input, then a
-    fully-connected head producing 4096 logits (one per from/to square pair).
-    Deliberately compact — this is sized for fine-tuning on thousands of
-    positions on a laptop GPU (M1 MPS), not for training from scratch on
-    millions of positions like a full engine would need.
-    """
-
-    def __init__(self, in_channels=13, num_classes=NUM_MOVE_CLASSES):
-        super().__init__()
-        self.conv = nn.Sequential(
-            nn.Conv2d(in_channels, 64, kernel_size=3, padding=1),
-            nn.BatchNorm2d(64),
-            nn.ReLU(inplace=True),
-            nn.Conv2d(64, 128, kernel_size=3, padding=1),
-            nn.BatchNorm2d(128),
-            nn.ReLU(inplace=True),
-            nn.Conv2d(128, 128, kernel_size=3, padding=1),
-            nn.BatchNorm2d(128),
-            nn.ReLU(inplace=True),
-        )
-        self.head = nn.Sequential(
-            nn.Flatten(),
-            nn.Linear(128 * 8 * 8, 512),
-            nn.ReLU(inplace=True),
-            nn.Dropout(0.3),
-            nn.Linear(512, num_classes),
-        )
-
-    def forward(self, x):
-        x = self.conv(x)
-        return self.head(x)  # raw logits, shape (batch, 4096)
-
-
-def get_device():
-    """Prefer Apple MPS (M1/M2 GPU), fall back to CUDA, then CPU."""
-    if torch.backends.mps.is_available():
-        return torch.device("mps")
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    return torch.device("cpu")
