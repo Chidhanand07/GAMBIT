@@ -90,3 +90,57 @@ describe('the home route "/" rendered as a Server Component', () => {
         expect(html.match(/data-square=/g)).toHaveLength(64);
     });
 });
+
+describe('"/" renders when each landing dependency fails (F-173)', () => {
+    beforeEach(() => {
+        jest.resetModules();
+        mockClientBoundary(path.join(FRONTEND_ROOT, 'app/page.tsx'));
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    async function renderHome(): Promise<string> {
+        const { renderToStaticMarkup } = await import('react-dom/server');
+        const { default: Home } = (await import('@/app/page')) as { default: () => Promise<ReactElement> };
+        return renderToStaticMarkup(await Home());
+    }
+
+    const failures: [string, () => void][] = [
+        [
+            'the session check rejects (Supabase Auth / JWKS down)',
+            () => {
+                jest.doMock('@/lib/server/identity', () => ({
+                    getVerifiedUserId: () => Promise.reject(new Error('fetch failed')),
+                }));
+            },
+        ],
+        [
+            'the Supabase client cannot be created (env missing)',
+            () => {
+                jest.doMock('@/lib/server/identity', () => ({ getVerifiedUserId: async () => 'u1' }));
+                jest.doMock('@/lib/server/supabase', () => ({
+                    createUserClient: () => Promise.reject(new Error('NEXT_PUBLIC_SUPABASE_URL is not set')),
+                }));
+            },
+        ],
+        [
+            'the profile query errors (missing table / RLS)',
+            () => {
+                jest.doMock('@/lib/server/identity', () => ({ getVerifiedUserId: async () => 'u1' }));
+                const query = {
+                    select: () => query,
+                    eq: () => query,
+                    maybeSingle: async () => ({ data: null, error: { message: 'relation does not exist' } }),
+                };
+                jest.doMock('@/lib/server/supabase', () => ({ createUserClient: async () => ({ from: () => query }) }));
+            },
+        ],
+    ];
+
+    test.each(failures)('%s: the page still renders with the hero and board', async (_label, fail) => {
+        fail();
+        const html = await renderHome();
+        expect(html).toContain('Chess,');
+        expect(html.match(/data-square=/g)).toHaveLength(64);
+    });
+});

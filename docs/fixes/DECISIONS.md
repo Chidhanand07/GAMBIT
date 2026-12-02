@@ -3910,3 +3910,20 @@ client still treats them as "not loaded" so privacy features stay off.** (Landin
   the same day. Not a PR check (needs secrets), like the drift job.
 - **Unverified.** Not run against a real project from here (no credentials); the endpoint and body
   follow the Management API reference.
+
+## F-173
+
+**The landing's only request-time dependency, `getViewer()`, never throws and never waits more
+than 2.5 s.** (Landing PR 1.)
+
+- **Context.** `/` reads one thing per request: the viewer (`getVerifiedUserId()` via Supabase Auth /
+  JWKS, then the viewer's `profiles` row). Live counts, JSON-LD and the share images are static. A
+  rejected session check was not caught (500), and nothing bounded a slow Supabase (the function
+  would run to Vercel's timeout).
+- **Decision.** `getViewer()` races the work against `VIEWER_TIMEOUT_MS` (2500 ms) and catches every
+  failure; both give `{ status: 'unknown' }`, which the header already resolves in the browser
+  (F-112), with a logged warning/error. Next's internal signals are rethrown with
+  `unstable_rethrow`, so the build still marks `/` dynamic instead of prerendering it once.
+- **Tests.** `viewer.test.ts` (rejecting session check, hanging session check, hanging profile
+  read, rethrown dynamic signal) and `serverComponents.test.tsx` (renders `/` with the session
+  check rejecting, the Supabase client failing, and the profile query erroring).
