@@ -20,6 +20,11 @@ on:
     # Daily 04:23 UTC, on the default branch.
     - cron: '23 4 * * *'
   workflow_dispatch:
+  # A merged migration must reach the database: check right after it lands on main (F-172).
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
 
 concurrency:
   group: schema-drift
@@ -61,3 +66,32 @@ jobs:
       - name: Compare the linked project with supabase/migrations
         if: steps.secrets.outputs.configured == 'true'
         run: scripts/schema-drift.sh
+
+  pending:
+    # ADR F-172: lists migrations in supabase/migrations that the linked database has not applied
+    # (production served 500s from a missing `user_preferences` table). Read-only, no Docker.
+    name: Pending migrations (Supabase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - name: Check that the Supabase secrets are configured
+        id: secrets
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_PROJECT_REF" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Pending migrations check skipped::Set SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF. Nothing was compared."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.configured == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.configured == 'true'
+        with:
+          node-version-file: .nvmrc
+      - name: List migrations missing from the linked database
+        if: steps.secrets.outputs.configured == 'true'
+        run: node scripts/pending-migrations.js
