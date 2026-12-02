@@ -30,7 +30,7 @@ const JSON_BODY_LIMIT = '16kb';
  */
 function createApp({ originPolicy }) {
     const app = express();
-    // Railway terminates TLS in front of the app: one proxy hop, so req.ip is the client (rate limits).
+    // The host's load balancer terminates TLS in front of the app: one proxy hop, so req.ip is the client (rate limits).
     app.set('trust proxy', 1);
     app.disable('x-powered-by');
     app.use(createRequestLog());

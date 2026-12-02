@@ -11,7 +11,7 @@
 const { log } = require('./observability/log');
 const { reportError } = require('./observability/errorReporter');
 
-/** Railway sends SIGTERM and kills after its drain window (30 s unless configured); stay well inside. */
+/** The host sends SIGTERM and kills after its grace period (30 s by default on Northflank); stay well inside. */
 const DEFAULT_DRAIN_MS = 20_000;
 
 /**

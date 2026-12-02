@@ -18,6 +18,7 @@ const KEYS = [
     'SUPABASE_SERVICE_KEY',
     'SUPABASE_SERVICE_ROLE_KEY',
     'ERROR_WEBHOOK_URL',
+    'GIT_COMMIT_SHA',
     'RAILWAY_GIT_COMMIT_SHA',
 ];
 const saved = {};
@@ -193,10 +194,17 @@ describe('ERROR_WEBHOOK_URL [OBSERVABILITY] (SEC-12)', () => {
         },
     );
 
-    test('the release is the deployed commit Railway sets', () => {
+    test('the release is the deployed commit from GIT_COMMIT_SHA', () => {
         expect(env.release()).toBeUndefined();
-        process.env.RAILWAY_GIT_COMMIT_SHA = 'abc123';
+        process.env.GIT_COMMIT_SHA = 'abc123';
         expect(env.release()).toBe('abc123');
+    });
+
+    test('the legacy RAILWAY_GIT_COMMIT_SHA is still read, after GIT_COMMIT_SHA', () => {
+        process.env.RAILWAY_GIT_COMMIT_SHA = 'old456';
+        expect(env.release()).toBe('old456');
+        process.env.GIT_COMMIT_SHA = 'new789';
+        expect(env.release()).toBe('new789');
     });
 });
 

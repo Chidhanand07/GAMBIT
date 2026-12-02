@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Copies the shared definitions in shared/ into each deployable package.
 //
-// The game server (Railway, root `server/`) and the web app (Vercel, root `frontend/`) are
+// The game server (Northflank, root `server/`) and the web app (Vercel, root `frontend/`) are
 // built from their own directories and cannot import a file above them, so each carries a
 // copy. `shared/` is the only place to edit; tests in both packages fail when a copy differs.
 //
