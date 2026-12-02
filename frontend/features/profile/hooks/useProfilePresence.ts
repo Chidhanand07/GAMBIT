@@ -1,4 +1,5 @@
 import { usePresence } from '@/components/PresenceProvider';
+import type { PresenceSets } from '@/lib/presence/presenceStatus';
 
 /**
  * Whether `profileId` is in the shared presence set that every signed-in tab
@@ -10,4 +11,10 @@ import { usePresence } from '@/components/PresenceProvider';
 export function useProfilePresence(profileId: string | undefined): boolean {
     const { onlineUserIds } = usePresence();
     return profileId !== undefined && onlineUserIds.has(profileId);
+}
+
+/** Who is present and who is away (profile ids), for the Overview's friends list. */
+export function usePresenceSets(): PresenceSets {
+    const { onlineUserIds, awayUserIds } = usePresence();
+    return { present: onlineUserIds, away: awayUserIds };
 }

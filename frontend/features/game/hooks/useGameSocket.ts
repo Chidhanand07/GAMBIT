@@ -6,7 +6,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { Profile } from '@/types/profile';
-import { createGameSocketHandlers, joinGameRoom, type SocketHandlerContext } from './gameSocketHandlers';
+import { createGameSocketHandlers, joinGameRoom, leaveGameRoom, type SocketHandlerContext } from './gameSocketHandlers';
 
 type LiveContext = Omit<SocketHandlerContext, 'socket' | 'gameId'>;
 
@@ -44,6 +44,7 @@ function liveHandlerContext(socket: Socket, gameId: string, live: () => LiveCont
         },
         markDisconnected: (timeoutSeconds) => live().markDisconnected(timeoutSeconds),
         markReconnected: () => live().markReconnected(),
+        inform: (message) => live().inform?.(message),
     };
 }
 
@@ -58,10 +59,11 @@ export function useGameSocket(options: Options): void {
         for (const [event, handler] of handlers) socket.on(event, handler);
         // A socket that is still connecting joins from its `connect` handler instead; emitting
         // here too would be buffered and sent as a second join once it connects.
-        if (socket.connected) joinGameRoom(socket, gameId);
+        if (socket.connected) joinGameRoom(socket, gameId, readLive().router);
         return () => {
             for (const [event, handler] of handlers) socket.off(event, handler);
             dispose();
+            if (socket.connected) leaveGameRoom(socket, gameId);
         };
     }, [socket, signedIn, gameId]);
 }

@@ -7,6 +7,7 @@
  * @/lib/supabase/client and global.fetch. "LEGACY:" marks behaviour that looks
  * wrong but is asserted as-is.
  */
+import { AXE_TIMEOUT_MS, expectAccessible } from '../helpers/axe'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { jsonResponse } from './fakeSocket'
 
@@ -45,7 +46,8 @@ jest.mock('@/lib/supabase/client', () => ({
 
 // F11: the Online badge reads PresenceProvider's shared presence set.
 let onlineUserIds: ReadonlySet<string> = new Set()
-jest.mock('@/components/PresenceProvider', () => ({ usePresence: () => ({ onlineCount: 1, onlineUserIds }) }))
+jest.mock('@/components/PresenceProvider', () => ({ usePresence: () => ({ onlineCount: 1, onlineUserIds, awayUserIds }) }))
+let awayUserIds: ReadonlySet<string> = new Set()
 
 import ProfilePage from '@/app/profile/[username]/page'
 import { routeParams } from '../helpers/params'
@@ -77,6 +79,7 @@ beforeEach(() => {
     channels.length = 0
     removeChannel.mockClear()
     onlineUserIds = new Set()
+    awayUserIds = new Set()
     window.history.replaceState(null, '', '/')
     routes = {
         '/api/profile/bob': BOB,
@@ -114,12 +117,17 @@ describe('initial load', () => {
         expect(fetchMock.mock.calls[1]).toEqual(['/api/profile/me', { cache: 'no-store' }])
     })
 
-    test('other profile: then fetches recent games (limit 5) and friend status, nothing else', async () => {
+    // Redesign: the Overview's Friends card (Profile.dc.html) also loads the profile's friends.
+    // F-160 (was: without '/api/profile/bob/stats'): the Overview's Achievements need the win
+    // streak and the leaderboard rank, which come with the stats.
+    test('other profile: then fetches recent games (limit 5), friend status, friends and stats, nothing else', async () => {
         await renderProfile()
         expect(urls().slice().sort()).toEqual([
             '/api/friends/status/bob',
+            '/api/friends?userId=u-bob',
             '/api/profile/bob',
             '/api/profile/bob/games?limit=5&offset=0',
+            '/api/profile/bob/stats',
             '/api/profile/me',
         ])
         expect(callFor('/api/profile/bob/games?limit=5&offset=0')![1]).toEqual({ cache: 'no-store' })
@@ -190,9 +198,12 @@ describe('header and overview tab', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Bobby' })).toBeInTheDocument()
         expect(screen.getByText('@bob')).toBeInTheDocument()
         expect(screen.getByText('Hello there')).toBeInTheDocument()
-        expect(screen.getByText('India')).toBeInTheDocument()
-        expect(screen.getByText('Joined 2023')).toBeInTheDocument()
-        expect(screen.getAllByText('10 games')).toHaveLength(2) // header + Record card
+        expect(screen.getAllByText('India')).toHaveLength(2) // hero chip + About "Country"
+        // Redesign: "Joined 2023 · 10 games" in the hero; the count is also the About "Games played"
+        expect(screen.getByText('Joined 2023 · 10 games')).toBeInTheDocument()
+        // F-127 (was: About "Games played" = 10): the About card holds the mockup's profile facts.
+        expect(screen.getByText('Member since').nextSibling).toHaveTextContent('2023')
+        expect(screen.getByText('Favorite player').nextSibling).toHaveTextContent('Not set')
         expect(screen.getByText('B')).toBeInTheDocument()
     })
 
@@ -209,35 +220,57 @@ describe('header and overview tab', () => {
         expect(screen.queryByText('Win rate')).not.toBeInTheDocument()
     })
 
-    // F12 (was: 'Peak = CURRENT rating (peak_* ignored)', asserting 'Peak 1100/1251/1400/—'):
-    // Peak reads peak_<category>, never below the current rating, and is hidden when unknown.
-    test('rating cards show rounded ratings, "—" for missing, and Peak from peak_*', async () => {
+    // Redesign: the per-mode ratings moved from Overview cards to the Stats tab's "Rating over time"
+    // card (one mode at a time, Blitz first). F-121 (was: 'Peak from peak_*' and 'Peak never below
+    // the current rating, hidden without a peak'; no migration ever created peak_*): Peak, Low and the
+    // change come from the stats' rating history, recorded per rated game since F-120.
+    const showMode = (name: string) => click(screen.getByRole('button', { name }))
+    async function openStats(stats: unknown = {}) {
+        routes['/api/profile/bob/stats'] = stats
         await renderProfile()
-        expect(screen.getByText('1100')).toBeInTheDocument()
+        click(screen.getByRole('button', { name: 'Stats' }))
+        await settle()
+    }
+
+    test('rating card shows rounded ratings, "—" for missing, and Peak / Low / change from the history', async () => {
+        await openStats({ ratingHistory: { blitz: [1200, 1262, 1251], bullet: [], rapid: [1500, 1400] } })
         expect(screen.getByText('1251')).toBeInTheDocument()
+        expect(screen.getByText('Peak 1262 · Low 1200 · +51 over 2 games')).toBeInTheDocument()
+        expect(screen.getByRole('img', { name: 'Blitz rating over the last 2 games' })).toBeInTheDocument()
+        showMode('Rapid')
         expect(screen.getByText('1400')).toBeInTheDocument()
-        expect(screen.getByText('Peak 1300')).toBeInTheDocument()
-        expect(screen.getByText('Peak 1350')).toBeInTheDocument()
-        expect(screen.getByText('Peak 1500')).toBeInTheDocument()
-        expect(screen.getByText('Peak 1600')).toBeInTheDocument()
-        expect(screen.queryByText('Peak 1100')).not.toBeInTheDocument()
+        expect(screen.getByText('Peak 1500 · Low 1400 · -100 over 1 game')).toBeInTheDocument()
+        showMode('Classical')
+        expect(screen.getByText('—')).toBeInTheDocument()
     })
 
-    test('F12: Peak is never below the current rating and is hidden when the profile has no peak', async () => {
+    test('F-121: a mode without recorded games says so and shows no Peak', async () => {
+        await openStats({ ratingHistory: { blitz: [] } })
+        expect(screen.queryAllByText(/^Peak/)).toHaveLength(0)
+        expect(screen.getByText(/No blitz rating history yet/)).toBeInTheDocument()
+        showMode('Bullet')
+        expect(screen.getByText('1100')).toBeInTheDocument()
+        expect(screen.getByText(/No bullet rating history yet/)).toBeInTheDocument()
+    })
+
+    // F-127 (was: 'record shows wins / losses / draws and rounded win rate' in the About card): About
+    // is the mockup's list (the record is on the Stats tab), and the new public-profile fields show.
+    test('About, hero chips and handle show the public-profile fields', async () => {
         routes['/api/profile/bob'] = {
-            ...BOB, peak_bullet: 900, peak_blitz: null, peak_rapid: undefined, peak_classical: undefined,
+            ...BOB, city: 'Bengaluru', website: 'https://lichess.org/@/bob', favorite_opening: "King's Gambit",
+            favorite_player: 'Magnus Carlsen', pronouns: 'he/him', playing_style: 'aggressive', experience: 'improving',
         }
         await renderProfile()
-        expect(screen.getByText('Peak 1100')).toBeInTheDocument()
-        expect(screen.getAllByText(/^Peak/)).toHaveLength(1)
-    })
-
-    test('record shows wins / losses / draws and rounded win rate', async () => {
-        await renderProfile()
-        expect(screen.getByText('6')).toBeInTheDocument()
-        expect(screen.getByText('3')).toBeInTheDocument()
-        expect(screen.getByText('1')).toBeInTheDocument()
-        expect(screen.getByText('60%')).toBeInTheDocument()
+        expect(screen.getByText('@bob · he/him')).toBeInTheDocument()
+        expect(screen.getByText('India, Bengaluru')).toBeInTheDocument()
+        expect(screen.getAllByText("King's Gambit")).toHaveLength(2) // hero chip + About
+        expect(screen.getAllByText('Aggressive')).toHaveLength(2)
+        expect(screen.getByText('Experience').nextSibling).toHaveTextContent('Improving')
+        expect(screen.getByText('Favorite player').nextSibling).toHaveTextContent('Magnus Carlsen')
+        const link = screen.getByText('lichess.org/@/bob')
+        expect(link).toHaveAttribute('href', 'https://lichess.org/@/bob')
+        expect(link).toHaveAttribute('rel', 'nofollow noopener noreferrer ugc')
+        expect(screen.queryByText('6 W · 3 L · 1 D')).not.toBeInTheDocument()
     })
 
     test('recent games list: result from winner_id/result, opponent link, time control and date', async () => {
@@ -262,6 +295,19 @@ describe('header and overview tab', () => {
         expect(screen.getAllByText('Jan 5, 2024')).toHaveLength(4)
     })
 
+    test('Achievements: "N in a row" and "Top N" from the stats, as Profile.dc.html draws them [F-160]', async () => {
+        routes['/api/profile/bob/stats'] = {
+            facts: { averageAccuracy: null, longestWinStreak: 4, mostActiveDay: null },
+            standing: { pool: 'blitz', rank: 15 },
+        }
+        await renderProfile()
+        expect(screen.getByText('Achievements')).toBeInTheDocument()
+        expect(screen.getByText('4 in a row')).toBeInTheDocument()
+        expect(screen.getByText('Best win streak')).toBeInTheDocument()
+        expect(screen.getByText('Top 15')).toBeInTheDocument()
+        expect(screen.getByText('Blitz leaderboard')).toBeInTheDocument()
+    })
+
     test('recent games: empty or failed response shows "No completed games yet."', async () => {
         routes['/api/profile/bob/games?limit=5&offset=0'] = FAIL()
         await renderProfile()
@@ -274,21 +320,21 @@ describe('header and overview tab', () => {
         click(screen.getByRole('button', { name: 'View all' }))
         await settle()
         expect(urls()).toContain('/api/profile/bob/games?limit=15&offset=0')
-        expect(screen.queryByText('Record')).not.toBeInTheDocument()
+        expect(screen.queryByText('About')).not.toBeInTheDocument()
     })
 })
 
 // ── Own vs other / friend status ────────────────────────────────────────────
 
 describe('friend status and actions', () => {
-    test('own profile shows an "Edit Profile" link to /settings and no Add Friend / Challenge', async () => {
+    test('own profile shows an "Edit profile" link to /settings and no Add friend / Challenge', async () => {
         routes['/api/profile/me'] = { id: 'u-bob', username: 'bob' }
         await renderProfile()
-        expect(screen.getByRole('link', { name: /Edit Profile/ })).toHaveAttribute('href', '/settings')
-        expect(screen.queryByRole('button', { name: /Add Friend/ })).not.toBeInTheDocument()
+        expect(screen.getByRole('link', { name: /Edit profile/ })).toHaveAttribute('href', '/settings')
+        expect(screen.queryByRole('button', { name: /Add friend/ })).not.toBeInTheDocument()
         expect(screen.queryByRole('link', { name: /Challenge/ })).not.toBeInTheDocument()
         // LEGACY: the edit-profile modal (PATCH /api/profile/me) has no opener; it never renders
-        click(screen.getByRole('link', { name: /Edit Profile/ }))
+        click(screen.getByRole('link', { name: /Edit profile/ }))
         expect(screen.queryByText('Public Profile')).not.toBeInTheDocument()
     })
 
@@ -298,9 +344,9 @@ describe('friend status and actions', () => {
     })
 
     test.each([
-        ['none', 'Add Friend', false],
-        ['pending_received', 'Add Friend', false],
-        ['pending_sent', 'Request Sent', true],
+        ['none', 'Add friend', false],
+        ['pending_received', 'Add friend', false],
+        ['pending_sent', 'Request sent', true],
     ])('status "%s" shows %s (disabled=%s)', async (status, label, disabled) => {
         routes['/api/friends/status/bob'] = { status }
         await renderProfile()
@@ -315,44 +361,44 @@ describe('friend status and actions', () => {
         const friendsButtons = screen.getAllByRole('button', { name: 'Friends' })
         expect(friendsButtons).toHaveLength(2) // badge + tab
         expect(friendsButtons.filter(b => b.hasAttribute('disabled'))).toHaveLength(1)
-        expect(screen.queryByRole('button', { name: /Add Friend/ })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: /Add friend/ })).not.toBeInTheDocument()
     })
 
-    test('a failed status request falls back to "Add Friend"', async () => {
+    test('a failed status request falls back to "Add friend"', async () => {
         routes['/api/friends/status/bob'] = FAIL()
         await renderProfile()
-        expect(screen.getByRole('button', { name: /Add Friend/ })).toBeEnabled()
+        expect(screen.getByRole('button', { name: /Add friend/ })).toBeEnabled()
     })
 
-    test('Add Friend POSTs {addressee_username} and switches to "Request Sent"', async () => {
+    test('Add friend POSTs {addressee_username} and switches to "Request sent"', async () => {
         routes['/api/friends/request'] = { ok: true }
         await renderProfile()
-        click(screen.getByRole('button', { name: /Add Friend/ }))
+        click(screen.getByRole('button', { name: /Add friend/ }))
         await settle()
         expect(callFor('/api/friends/request')).toEqual(['/api/friends/request', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ addressee_username: 'bob' }),
         }])
-        expect(screen.getByRole('button', { name: /Request Sent/ })).toBeDisabled()
+        expect(screen.getByRole('button', { name: /Request sent/ })).toBeDisabled()
     })
 
-    test('a rejected friend request reverts to "Add Friend"', async () => {
+    test('a rejected friend request reverts to "Add friend"', async () => {
         routes['/api/friends/request'] = FAIL({ error: 'dup' })
         await renderProfile()
-        click(screen.getByRole('button', { name: /Add Friend/ }))
+        click(screen.getByRole('button', { name: /Add friend/ }))
         await settle()
-        expect(screen.getByRole('button', { name: /Add Friend/ })).toBeEnabled()
+        expect(screen.getByRole('button', { name: /Add friend/ })).toBeEnabled()
     })
 
-    test('signed-out viewer: no status request; Add Friend is shown but does nothing', async () => {
+    test('signed-out viewer: no status request; Add friend is shown but does nothing', async () => {
         routes['/api/profile/me'] = FAIL()
         await renderProfile()
         expect(urls()).not.toContain('/api/friends/status/bob')
-        click(screen.getByRole('button', { name: /Add Friend/ }))
+        click(screen.getByRole('button', { name: /Add friend/ }))
         await settle()
         expect(urls()).not.toContain('/api/friends/request')
-        expect(screen.getByRole('button', { name: /Add Friend/ })).toBeEnabled()
+        expect(screen.getByRole('button', { name: /Add friend/ })).toBeEnabled()
     })
 })
 
@@ -392,13 +438,26 @@ describe('games tab', () => {
         await settle()
         expect(screen.getByText('W')).toBeInTheDocument()
         expect(screen.getByText('1-0')).toBeInTheDocument()
-        expect(screen.getByText('(1400)')).toBeInTheDocument()
+        // Redesign (Profile.dc.html row): the opponent's rating and the player's own accuracy only
         expect(screen.getByText('(1333)')).toBeInTheDocument()
+        expect(screen.queryByText('(1400)')).not.toBeInTheDocument()
         expect(screen.getByRole('link', { name: 'Alice' })).toHaveAttribute('href', '/profile/alice')
         expect(screen.getByText('91%')).toBeInTheDocument()
-        expect(screen.getByText('64%')).toBeInTheDocument()
-        expect(screen.getByTitle('rapid')).toHaveTextContent('⏱')
-        expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/game/g-row')
+        expect(screen.queryByText('64%')).not.toBeInTheDocument()
+        expect(screen.getByText('Rapid · 10 min')).toBeInTheDocument()
+        // F-162 (was: '/game/g-row'): Profile.dc.html's Review opens the analysis board.
+        expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/analysis?game=g-row')
+    })
+
+    test('Review opens a finished game on the analysis board, an aborted one on its game page [F-162]', async () => {
+        routes['/api/profile/bob/games?limit=15&offset=0'] = {
+            games: [game('g-done'), game('g-abort', { status: 'aborted', result: 'aborted', winner_id: null })],
+        }
+        await renderProfile()
+        click(tab(/^Games/))
+        await settle()
+        const hrefs = screen.getAllByRole('link', { name: 'Review' }).map((a) => a.getAttribute('href'))
+        expect(hrefs).toEqual(['/analysis?game=g-done', '/game/g-abort'])
     })
 
     test('loss and draw rows; time controls are bucketed bullet<=2, blitz<=5, rapid<=15, else classical', async () => {
@@ -417,15 +476,15 @@ describe('games tab', () => {
         expect(screen.getByText('0-1')).toBeInTheDocument()
         expect(screen.getByText('D')).toBeInTheDocument()
         expect(screen.getByText('½-½')).toBeInTheDocument()
-        expect(screen.getByTitle('bullet')).toHaveTextContent('⚡')
-        expect(screen.getByTitle('blitz')).toHaveTextContent('🔥')
-        expect(screen.getByTitle('classical')).toHaveTextContent('📖')
-        expect(screen.getByTitle('rapid')).toHaveTextContent('⏱')
+        // Redesign: the speed icons became "<Bucket> · <clock>" text
+        expect(screen.getByText('Bullet · 2+1')).toBeInTheDocument()
+        expect(screen.getByText('Blitz · 5 min')).toBeInTheDocument()
+        expect(screen.getByText('Classical · 30 min')).toBeInTheDocument()
+        expect(screen.getByText('Rapid · 10 min')).toBeInTheDocument() // row d: 'weird' reads as 10+0, rapid
         expect(screen.getByText('Unknown')).toBeInTheDocument()
-        // F12 (was: one '(1200)', the missing black player): ratings follow the game's category, and the
-        // fixture players only carry rating_rapid, so rows a-c (bullet/blitz/classical) default to 1200 too.
-        expect(screen.getAllByText('(1200)')).toHaveLength(7)
-        expect(screen.getByText('(1400)')).toBeInTheDocument() // row d: 'weird' reads as 10+0, rapid
+        // F12: ratings follow the game's category; the fixture opponents only carry rating_rapid, so
+        // rows a-c (bullet/blitz/classical) default to 1200, as does row d's missing opponent.
+        expect(screen.getAllByText('(1200)')).toHaveLength(4)
         expect(screen.getByText('—')).toBeInTheDocument()
     })
 
@@ -442,9 +501,8 @@ describe('games tab', () => {
         await renderProfile()
         click(tab(/^Games/))
         await settle()
-        expect(screen.getByText('(1555)')).toBeInTheDocument()
         expect(screen.getByText('(1444)')).toBeInTheDocument()
-        expect(screen.queryByText('(1400)')).not.toBeInTheDocument()
+        expect(screen.queryByText('(1333)')).not.toBeInTheDocument()
     })
 
     test('empty / failed games request shows "No completed games yet."', async () => {
@@ -477,7 +535,7 @@ describe('stats tab', () => {
         click(screen.getByRole('button', { name: 'Stats' }))
         await settle()
         expect(callFor('/api/profile/bob/stats')).toEqual(['/api/profile/bob/stats', { cache: 'no-store' }])
-        expect(screen.getByText('Total Games')).toBeInTheDocument()
+        expect(screen.getByText('Total games')).toBeInTheDocument()
         expect(screen.getByText('12')).toBeInTheDocument()
         expect(screen.getByText('7')).toBeInTheDocument()
         expect(screen.getByText('1112')).toBeInTheDocument()
@@ -491,11 +549,13 @@ describe('stats tab', () => {
         expect(urls().filter(u => u === '/api/profile/bob/stats')).toHaveLength(1)
     })
 
+    // F-160 (was: only the first request fails): the Overview loads the stats too, and opening the
+    // Stats tab after a failed Overview load tries once more, so the first two requests fail here.
     test('F12: a failed stats request shows an error with Retry instead of a spinner forever', async () => {
         let calls = 0
         routes['/api/profile/bob/stats'] = () => {
             calls++
-            return calls === 1 ? jsonResponse({ error: 'boom' }, false) : jsonResponse({ total: 3 })
+            return calls <= 2 ? jsonResponse({ error: 'boom' }, false) : jsonResponse({ total: 3 })
         }
         await renderProfile()
         click(screen.getByRole('button', { name: 'Stats' }))
@@ -503,7 +563,7 @@ describe('stats tab', () => {
         expect(screen.getByText('Could not load stats.')).toBeInTheDocument()
         click(screen.getByRole('button', { name: 'Retry' }))
         await settle()
-        expect(screen.getByText('Total Games')).toBeInTheDocument()
+        expect(screen.getByText('Total games')).toBeInTheDocument()
         expect(screen.getByText('3')).toBeInTheDocument()
     })
 
@@ -532,12 +592,13 @@ describe('friends tab', () => {
         click(tab('Friends'))
         await settle()
         const friendCalls = fetchMock.mock.calls.filter(c => String(c[0]).startsWith('/api/friends'))
-        expect(friendCalls).toEqual([['/api/friends?userId=u-bob'], ['/api/friends/pending']])
-        expect(screen.getByText('Pending Requests')).toBeInTheDocument()
+        // Redesign: the Overview's Friends card loaded the list once already
+        expect(friendCalls).toEqual([['/api/friends?userId=u-bob'], ['/api/friends?userId=u-bob'], ['/api/friends/pending']])
+        expect(screen.getByText('Pending requests')).toBeInTheDocument()
         expect(screen.getByRole('link', { name: 'Carol' })).toHaveAttribute('href', '/profile/carol')
-        expect(screen.getByText('1502 Rapid')).toBeInTheDocument()
+        expect(screen.getByText('1502 rapid')).toBeInTheDocument()
         expect(screen.getByRole('link', { name: 'dave' })).toBeInTheDocument()
-        expect(screen.getByText('My Friends')).toBeInTheDocument()
+        expect(screen.getByText('My friends')).toBeInTheDocument()
         expect(screen.getByText('(1)')).toBeInTheDocument()
         expect(screen.getByRole('link', { name: /Challenge/ })).toHaveAttribute('href', '/challenge/erin')
     })
@@ -609,15 +670,15 @@ describe('friends tab', () => {
         expect(screen.getByRole('link', { name: 'Zed' })).toBeInTheDocument()
     })
 
-    test("other profile: only friends?userId=<their id>, \"<Name>'s Friends\", no pending, no challenge buttons", async () => {
+    test("other profile: only friends?userId=<their id>, \"<Name>'s friends\", no pending, no challenge buttons", async () => {
         routes['/api/friends?userId=u-bob'] = [{ username: 'erin', display_name: 'Erin', friendship_id: 'f-9' }]
         await renderProfile()
         click(tab('Friends'))
         await settle()
         expect(urls()).toContain('/api/friends?userId=u-bob')
         expect(urls()).not.toContain('/api/friends/pending')
-        expect(screen.getByText("Bobby's Friends")).toBeInTheDocument()
-        expect(screen.queryByText('Pending Requests')).not.toBeInTheDocument()
+        expect(screen.getByText("Bobby's friends")).toBeInTheDocument()
+        expect(screen.queryByText('Pending requests')).not.toBeInTheDocument()
         // only the header Challenge link remains
         expect(screen.getAllByRole('link', { name: /Challenge/ })).toHaveLength(1)
     })
@@ -644,6 +705,21 @@ describe('presence', () => {
         expect(screen.queryByText('Online')).not.toBeInTheDocument()
     })
 
+    test('the Overview friends card shows Online, Away and Offline (Profile.dc.html) [LIVE-2]', async () => {
+        routes['/api/friends?userId=u-bob'] = [
+            { id: 'f1', username: 'ann', display_name: null, friendship_id: 'a' },
+            { id: 'f2', username: 'cal', display_name: null, friendship_id: 'b' },
+            { id: 'f3', username: 'dee', display_name: null, friendship_id: 'c' },
+        ]
+        onlineUserIds = new Set(['f1', 'f2'])
+        awayUserIds = new Set(['f2'])
+        await renderProfile()
+        const line = (name: string) => screen.getByRole('link', { name }).parentElement!
+        expect(line('ann')).toHaveTextContent('Online')
+        expect(line('cal')).toHaveTextContent('Away')
+        expect(line('dee')).toHaveTextContent('Offline')
+    })
+
     // F11 (was: 'unmount removes the channel'): there is no page-owned channel to remove.
     test('unmount removes no channel (the shared one belongs to PresenceProvider)', async () => {
         const { unmount } = await renderProfile()
@@ -651,4 +727,11 @@ describe('presence', () => {
         await settle()
         expect(removeChannel).not.toHaveBeenCalled()
     })
+})
+
+describe('accessibility [A4]', () => {
+    test('the profile page (overview) has no axe violations', async () => {
+        const { container } = await renderProfile()
+        await expectAccessible(container)
+    }, AXE_TIMEOUT_MS)
 })

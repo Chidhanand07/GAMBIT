@@ -10,17 +10,35 @@
  * Clocks are persisted in one column pair, `white_clock_ms` / `black_clock_ms`
  * (G2): the same pair the restore reads.
  */
-const { clocksAt, freezeClocks, isClockRunning, resumeClocks } = require('../domain/clock');
-const { adjudicate, REASON } = require('../domain/adjudication');
+const { freezeClocks, resumeClocks } = require('../domain/clock');
+const { REASON } = require('../domain/adjudication');
 const { clockVerdict } = require('../domain/clockVerdict');
 const { gameStateFromRow } = require('../domain/gameState');
 const { isParticipant, playerRejection, REJECTION } = require('../domain/moveAuthorization');
 const { resultLabel, colorOfPlayer, opponentColor, outcomeOfRow } = require('../domain/result');
 const { gameRoom, playerRoom } = require('./emitter');
+const { createDrawOffers } = require('./drawOfferService');
 const { createGameFinalizer } = require('./gameFinalizer');
+const { createPremoves } = require('./premoveService');
+const { createTakebacks } = require('./takebackService');
+const { sendState } = require('./gameStateSync');
+const { syncedTakebackPrefs } = require('./gameplayPreferences');
 const { createMoveRecorder } = require('./moveRecorder');
+const { log } = require('../observability/log');
 
 const DISCONNECT_TIMEOUT_SECONDS = 20;
+const SPECTATING_OFF = Object.freeze({ ok: false, error: 'spectating_off' });
+
+/**
+ * May someone who is not playing `game` watch it? Only an active game is guarded: a finished
+ * game is public history. Fails closed (the preferences service answers false on errors).
+ * @param {GameCtx} ctx
+ * @param {any} game
+ */
+async function spectatorAllowed(ctx, game) {
+    if (game.status !== 'active' || !ctx.preferences) return true;
+    return ctx.preferences.spectatingAllowed([game.whiteId, game.blackId]);
+}
 
 /**
  * @typedef {import('./emitter').Emitter} Emitter
@@ -34,13 +52,31 @@ const DISCONNECT_TIMEOUT_SECONDS = 20;
  *   removeActiveGame: Function }} gameStore
  * @property {{ findForRestore: Function, updateById: Function, updateIfActive: Function,
  *   finishIfActive: Function }} gamesRepo
- * @property {{ insert: Function }} movesRepo
+ * @property {{ insert: Function, deleteAfter: Function }} movesRepo
  * @property {{ processGameEnd: Function }} ratingService
  * @property {{ triggerGameReview: (gameId: string, moveLog: any, timeControl: unknown) => void }} reviewService
  * @property {Pick<SessionRegistry, 'activeGameOf' | 'linkSocket' | 'clearGame' | 'forgetGame'>} sessions
  * @property {Emitter} emitter
  * @property {ReturnType<typeof createGameFinalizer>} [finalizer] the shared finalizer; one is built when absent
+ * @property {SpectatorsPort} [spectators] live spectator counts (F-130); without it none are sent
  * @property {() => number} [now]
+ * @property {PreferencesPort} [preferences] the players' "Allow spectators", notification and gameplay
+ *   switches (ADR F-140, F-166); index.js always passes it. Without it everyone may watch, nobody is
+ *   notified, and takebacks and premoves are allowed.
+ */
+
+/**
+ * @typedef {object} PreferencesPort
+ * @property {(playerIds: string[]) => Promise<boolean>} spectatingAllowed
+ * @property {(n: { userId: string, column: import('../domain/preferences').NotificationColumn,
+ *   type: string, payload: object }) => Promise<boolean>} notify
+ * @property {(userIds: string[]) => Promise<Map<string, { premoves: boolean, allowTakebacks: boolean }>>} [gameplayOf]
+ */
+
+/**
+ * @typedef {object} SpectatorsPort
+ * @property {(gameId: string, userId: string, socketId: string) => Promise<number>} watch
+ * @property {(gameId: string) => Promise<number>} count
  */
 
 /**
@@ -91,52 +127,43 @@ async function loadOrRestore({ gameStore, gamesRepo, now }, gameId, client) {
  * @param {string} userId the connection's verified user
  */
 async function joinGame(ctx, gameId, client, userId) {
+    const loaded = await loadOrRestore(ctx, gameId, client);
+    // A spectator the players do not allow never enters the room (ADR F-140).
+    if (loaded && !isParticipant(loaded, userId) && !(await spectatorAllowed(ctx, loaded))) return SPECTATING_OFF;
     client.join(gameRoom(gameId));
-
-    const game = await loadOrRestore(ctx, gameId, client);
-    if (!game) return;
+    if (!loaded) return;
+    // Re-read after joining: a move made in between is in the state sent below.
+    const game = (await ctx.gameStore.getGame(gameId)) ?? loaded;
     // Only a live game is linked: a link to a finished game would never be cleaned up (G17).
     if (game.status === 'active' && isParticipant(game, userId)) {
         ctx.sessions.linkSocket(client.id, gameId);
         // Visible to every instance: is any socket of this player still at this board?
         client.join(playerRoom(gameId, userId));
     }
-    sendState(ctx, game, client);
+    const spectators = await viewerCount(ctx, game, userId, client.id);
+    // Each player's stored "Allow takeback requests", so the board knows whether to offer one (F-166).
+    const takebackPrefs = await syncedTakebackPrefs(ctx.preferences, game);
+    sendState(ctx.now(), game, client, { viewerId: userId, spectators, takebackPrefs });
 }
 
 /**
- * Send `client` the authoritative view of `game`: the result when it is over,
- * otherwise position, move log and clocks (`game_state_sync`).
+ * Count a non-player at a live board as a spectator; the number watching (F-130).
+ * The count is cosmetic: a failure to read it is logged and never keeps anyone from the board.
  * @param {GameCtx} ctx
  * @param {any} game
- * @param {ClientPort} client
+ * @param {string} userId
+ * @param {string} socketId
+ * @returns {Promise<number | undefined>}
  */
-function sendState(ctx, game, client) {
-    // If game is already completed in Redis, notify joining client
-    if (game.status === 'completed') {
-        client.emit('game_end', {
-            game_id: game.id,
-            result: resultLabel(game.result),
-            reason: game.reason || 'Game over',
-            white_id: game.whiteId,
-            black_id: game.blackId,
-        });
-        return;
+async function viewerCount({ spectators }, game, userId, socketId) {
+    if (!spectators || game.status !== 'active') return undefined;
+    try {
+        if (isParticipant(game, userId)) return await spectators.count(game.id);
+        return await spectators.watch(game.id, userId, socketId);
+    } catch (e) {
+        log.error(`[spectators] game ${game.id}:`, /** @type {Error} */ (e).message);
+        return undefined;
     }
-
-    // Real remaining time (frozen while a player is disconnected or before the first move).
-    const { whiteMs, blackMs } = clocksAt(game, ctx.now());
-
-    client.emit('game_state_sync', {
-        fen: game.fen,
-        moveLog: game.moveLog || [],
-        whiteMs,
-        blackMs,
-        activeSide: game.activeSide,
-        clockActive: isClockRunning(game),
-        whiteId: game.whiteId,
-        blackId: game.blackId,
-    });
 }
 
 /**
@@ -181,8 +208,9 @@ async function reconnect({ gameStore, sessions, emitter, now }, userId, client) 
 async function makeMove(ctx, data, userId, client) {
     const outcome = await ctx.moves.submit(data, userId);
     if (outcome.accepted) {
-        const verdict = adjudicate(outcome.played.position);
-        // The game ended with this move, at this move's time: the opponent's clock is not charged.
+        // The game ended with this move (or the opponent's premove right after it), at that
+        // move's time: the opponent's clock is not charged.
+        const verdict = outcome.verdict ?? outcome.premove?.verdict ?? null;
         if (verdict) await ctx.finalizer.endGame(data.game_id, verdict, outcome.state.lastMoveAt);
         return { ok: true };
     }
@@ -193,7 +221,7 @@ async function makeMove(ctx, data, userId, client) {
         const at = ctx.now();
         await ctx.finalizer.endGameIf(data.game_id, (game) => clockVerdict(game, at), at);
     } else if (outcome.game) {
-        sendState(ctx, outcome.game, client);
+        sendState(ctx.now(), outcome.game, client, { viewerId: userId });
     }
     return { ok: false, error: outcome.reason };
 }
@@ -272,16 +300,19 @@ function createGameService(deps) {
     /** @type {GameCtx} */
     const ctx = { ...deps, now, moves: createMoveRecorder({ ...deps, now }), finalizer };
     return {
-        /** @type {(gameId: string, client: ClientPort, userId: string) => Promise<void>} */
+        /** @type {(gameId: string, client: ClientPort, userId: string) => Promise<{ ok: boolean, error?: string } | void>} */
         joinGame: (gameId, client, userId) => joinGame(ctx, gameId, client, userId),
         /**
-         * `spectate_game`: join the room only if the game exists (H8).
-         * @type {(gameId: string, client: ClientPort) => Promise<void>}
+         * `spectate_game`: join the room only if the game exists (H8) and its players allow
+         * spectators (ADR F-140); a signed-in viewer is counted (F-130).
+         * @type {(gameId: string, client: ClientPort, userId?: string) => Promise<{ ok: boolean, error?: string } | void>}
          */
-        spectate: async (gameId, client) => {
+        spectate: async (gameId, client, userId) => {
             const game = await deps.gameStore.getGame(gameId);
             if (!game) return;
+            if (!(await spectatorAllowed(ctx, game))) return SPECTATING_OFF;
             client.join(gameRoom(gameId));
+            if (userId) await viewerCount(ctx, game, userId, client.id);
         },
         /** @type {(userId: string, client: ClientPort) => Promise<void>} */
         reconnect: (userId, client) => reconnect(ctx, userId, client),
@@ -291,6 +322,9 @@ function createGameService(deps) {
         resign: (data, userId) => resign(ctx, data, userId),
         /** @type {(userId: string | undefined, gameId: string | undefined) => Promise<void>} */
         handleDisconnect: (userId, gameId) => handleDisconnect(ctx, userId, gameId),
+        ...createDrawOffers(ctx),
+        ...createTakebacks(ctx),
+        ...createPremoves(ctx),
     };
 }
 
