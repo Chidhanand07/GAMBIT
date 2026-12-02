@@ -23,7 +23,7 @@ export function ProfileHero({ profile, isOnline, gamesPlayed, actions }: Profile
     const chips = heroChips(profile);
     return (
         <section className="box-border flex flex-wrap items-center gap-6 rounded-20 border-1 border-line p-7 [background:var(--profile-hero-background-image)]">
-            <Avatar name={name} username={profile.username} userId={profile.id} src={profile.avatar_url} size="xl" ring />
+            <Avatar name={name} username={profile.username} src={profile.avatar_url} size="xl" ring />
             <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-[6px]">
                 <div className="flex flex-wrap items-center gap-3">
                     <h1 className="m-0 font-display text-[40px] font-bold leading-[1.05] tracking-[-0.03em]">{name}</h1>
