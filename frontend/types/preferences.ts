@@ -58,4 +58,6 @@ export interface PreferencesPayload extends AccountPreferences {
     stored: boolean;
     /** The play preferences as stored (parsed by the client with parseSettings). */
     play: Record<string, unknown>;
+    /** The stored copy could not be read: these are the defaults, not the user's choices (F-171). */
+    unavailable?: boolean;
 }

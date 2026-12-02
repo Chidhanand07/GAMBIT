@@ -11,7 +11,8 @@
     "test:server": "cd server && npx jest",
     "test:frontend": "cd frontend && npx jest",
     "test:engine": "cd chess-engine && ./venv/bin/python -m pytest -q",
-    "test": "npm run test:server && npm run test:frontend && npm run test:engine"
+    "test": "npm run test:server && npm run test:frontend && npm run test:engine",
+    "db:drift": "node scripts/check-migration-drift.js"
   },
   "dependencies": {
     "concurrently": "^8.2.2"

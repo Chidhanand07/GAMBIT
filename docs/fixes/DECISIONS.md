@@ -3841,3 +3841,74 @@ move (PREMOVE).**
 - **Caveat.** Checked on a local Postgres 17 replay whose `auth` schema and Supabase roles are stubs
   with Supabase's default privileges on `public`; the "Database (Supabase)" CI job runs it on the real
   stack.
+
+## F-170
+
+**The landing hero draws its pieces with server-safe `PieceArt`; a test walks the Server Component
+graph so no server module calls into a client module again.** (Landing 500 fix, PR 1.)
+
+- **Context.** `https://gambit-jet.vercel.app/` returned HTTP 500 (React #441, the production form
+  of a Server Components render error). Reproduced with `next build && next start`: every request to
+  `/` logged "Attempted to call usePieceSet() from the server but usePieceSet is on the client".
+  F-147 made `components/chess/Piece.tsx` call `usePieceSet()` (from the `'use client'` module
+  `pieceSets.tsx`), but `Piece.tsx` itself had no directive, and the landing's `HeroBoard` is a
+  Server Component. The build passes (the error is thrown per request), Jest ignores `'use client'`,
+  and the landing e2e workflow that would have caught it is report-only, so it shipped.
+- **Options.** (a) `'use client'` on `HeroBoard`; (b) `'use client'` on `Piece.tsx` only; (c) split
+  the artwork into a hook-free `pieceArt.tsx` (`PieceArt` takes the set as a prop) and make `Piece`
+  the `'use client'` wrapper that reads the context.
+- **Decision.** (c). F-147 applies the user's set to "every Board and the promotion picker"; the hero
+  is a fixed Gambit position that F-110 keeps free of client JavaScript, so it draws
+  `<PieceArt set="gambit">`. `Piece.tsx` now carries `'use client'`, so any future server importer
+  renders it as a client component instead of crashing.
+- **Guard.** `__tests__/app/serverComponents.test.tsx`: (1) a static walk of the import graph from
+  every file under `app/` (as Next does: stop at `'use client'`), failing when a server module calls
+  a React hook or a client module's export; (2) renders `/` as a Server Component with every client
+  module replaced by a renderable, non-callable reference (Flight semantics). Both fail on the old
+  code with the production message's cause. The walk found no other server page with the pattern.
+
+## F-171
+
+**Preference reads fail soft: `GET /api/settings` serves the defaults marked `unavailable`; the
+client still treats them as "not loaded" so privacy features stay off.** (Landing PR 1, item 2.)
+
+- **Context.** Production logged `Could not find the table 'public.user_preferences'` (migrations
+  `20261118300000…`/`…300200` not applied on the linked database). `GET /api/settings` answered 500.
+- **Every preference read, and what it does on failure.**
+  - `GET /api/settings` (owner's row): was 500 → now 200 with the defaults, `stored: false`,
+    `unavailable: true`, and a `console.warn` with the database message (which never reaches the
+    client).
+  - Settings store (`features/settings/store.ts`): an `unavailable` payload rejects the load, as a 500
+    did, so `SettingsProvider` keeps `status: 'error'` with the default preferences: pages render,
+    and privacy features that wait for a successful load (presence) stay off. It also does not
+    upload the browser's play settings over a row that may exist.
+  - `listSpectatorBlockers` → `/api/games/live`: already 200 `[]` (fail closed: a no-spectators game
+    is never listed). Unchanged.
+  - `wantsNotification`: already "no notification". Unchanged.
+  - Game server `preferencesService`: challenges/spectators refused, gameplay switches off (fail
+    closed, logged). Unchanged.
+- **Why not plain defaults on the client.** Defaults say "show me online / allow spectators"; using
+  them as the user's choices while the row is unreadable would override a user who turned them off.
+- **PATCH stays a 500** when the write fails: a save that did not happen must not look saved.
+
+## F-172
+
+Superseded by docs/adr/0003-local-only-migration-drift-check.md: the CI job that queried the
+production project's migration table was removed; drift is checked locally with `npm run db:drift`.
+
+## F-173
+
+**The landing's only request-time dependency, `getViewer()`, never throws and never waits more
+than 2.5 s.** (Landing PR 1.)
+
+- **Context.** `/` reads one thing per request: the viewer (`getVerifiedUserId()` via Supabase Auth /
+  JWKS, then the viewer's `profiles` row). Live counts, JSON-LD and the share images are static. A
+  rejected session check was not caught (500), and nothing bounded a slow Supabase (the function
+  would run to Vercel's timeout).
+- **Decision.** `getViewer()` races the work against `VIEWER_TIMEOUT_MS` (2500 ms) and catches every
+  failure; both give `{ status: 'unknown' }`, which the header already resolves in the browser
+  (F-112), with a logged warning/error. Next's internal signals are rethrown with
+  `unstable_rethrow`, so the build still marks `/` dynamic instead of prerendering it once.
+- **Tests.** `viewer.test.ts` (rejecting session check, hanging session check, hanging profile
+  read, rethrown dynamic signal) and `serverComponents.test.tsx` (renders `/` with the session
+  check rejecting, the Supabase client failing, and the profile query erroring).
