@@ -1,5 +1,5 @@
 // The rows of the "Board & pieces" and "Gameplay" cards (design/Settings.dc.html), as data.
-import { PIECE_SET_LABELS, PIECE_SETS, type PieceSet } from '@/components/chess/pieceSets';
+import { PIECE_SET_LABELS, PIECE_SETS, type PieceSet } from '@/components/chess/pieceSetData';
 import { SPEED_BUCKET_LABELS } from '@/lib/chess/timeControl';
 import type { BooleanSetting, UserSettings } from './model';
 import { BOARD_THEMES, PIECE_ANIMATIONS, TIME_CONTROLS } from './model';
