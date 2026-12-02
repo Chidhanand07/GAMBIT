@@ -19,9 +19,21 @@ SUPABASE_KEY: str = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get("SUP
 # Empty -> every endpoint except /health answers 503.
 ENGINE_SHARED_SECRET: str = os.environ.get("ENGINE_SHARED_SECRET", "")
 
-# Stockfish binary (None -> "stockfish" on PATH) and pool size.
+# Stockfish binary (None -> "stockfish" on PATH) and pool size. Every instance is a separate
+# process with its own NNUE network and hash table, so the pool size is the biggest memory
+# dial: 1 on Render's 512 MB plan (render.yaml, ADR 0016).
 STOCKFISH_PATH: str | None = os.environ.get("STOCKFISH_PATH")
-POOL_SIZE: int = int(os.environ.get("STOCKFISH_POOL_SIZE", "4"))
+POOL_SIZE: int = int(os.environ.get("STOCKFISH_POOL_SIZE", "1"))
+# UCI options sent to every instance (ADR 0016): one search thread and a 16 MB hash table.
+STOCKFISH_THREADS: int = int(os.environ.get("STOCKFISH_THREADS", "1"))
+STOCKFISH_HASH_MB: int = int(os.environ.get("STOCKFISH_HASH_MB", "16"))
+if STOCKFISH_THREADS < 1 or STOCKFISH_HASH_MB < 1:
+    raise ValueError("STOCKFISH_THREADS and STOCKFISH_HASH_MB must be at least 1")
+
+# Memory budget of the container (Render free: 512 MB). One structured warning is logged
+# when usage crosses MEMORY_WARN_RATIO of it (services/memory.py, ADR 0017).
+MEMORY_LIMIT_MB: int = int(os.environ.get("MEMORY_LIMIT_MB", "512"))
+MEMORY_WARN_RATIO: float = 0.8
 
 # Bounded wait for a pool instance (RATE-LIMITS). At most POOL_SIZE requests use
 # Stockfish and at most ENGINE_MAX_QUEUE more wait, each for at most
@@ -33,8 +45,8 @@ ENGINE_QUEUE_TIMEOUT_SECONDS: float = float(os.environ.get("ENGINE_QUEUE_TIMEOUT
 if ENGINE_QUEUE_TIMEOUT_SECONDS <= 0:
     raise ValueError("ENGINE_QUEUE_TIMEOUT_SECONDS must be greater than 0")
 
-# MAVERICK style policy weights.
-MODEL_PATH: str = os.environ.get("STYLE_MODEL_PATH", "style_model.pt")
+# MAVERICK style policy weights: the numpy export of the network (style_model.npz, ADR 0015).
+MODEL_PATH: str = os.environ.get("STYLE_MODEL_PATH", "style_model.npz")
 # Fallback when MODEL_PATH does not exist: download the weights from this https URL
 # and accept them only if their SHA-256 equals MODEL_SHA256 (required with the URL).
 # With MODEL_SHA256 set, a file already at MODEL_PATH must match it too.

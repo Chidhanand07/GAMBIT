@@ -10,7 +10,7 @@ Glicko-2 ratings per time-control category, post-game reviews from Stockfish, a 
 |---|---|---|
 | `frontend/` | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS | Vercel |
 | `server/` | Node 26, Express 5, Socket.IO, Redis (ioredis), CommonJS | Northflank (Docker) |
-| `chess-engine/` | Python 3.11, FastAPI, python-chess, Stockfish, PyTorch (style model) | Render (Docker) |
+| `chess-engine/` | Python 3.11, FastAPI, python-chess, Stockfish, numpy (style model; torch is dev-only) | Render (Docker) |
 | `supabase/` | Postgres migrations and pgTAP tests, Supabase Auth | Supabase |
 
 The game server is authoritative: it verifies the player's Supabase token in the socket handshake,

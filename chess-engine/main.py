@@ -9,17 +9,23 @@ ADR 0301), so tests that monkeypatch `main.get_engine`, `main.supabase`,
 """
 
 import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from supabase import Client, create_client
 
+import engine
+import style_engine
 from auth import require_engine_key
-from config import SUPABASE_KEY, SUPABASE_URL
+from config import MEMORY_LIMIT_MB, MEMORY_WARN_RATIO, SUPABASE_KEY, SUPABASE_URL
 from engine import EngineBusy, engine_status, get_engine, get_stockfish_instance, release_stockfish_instance
 from routers import analysis, computer, health, moves
 from seams import EngineSeams
 from services import review
+from services.memory import MemoryWatch
 
 __all__ = [
     "SUPABASE_KEY",
@@ -45,8 +51,30 @@ def run_full_game_analysis(game_id: str, pgn: str) -> str:
     return review.run_full_game_analysis(game_id, pgn, _seams)
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Load the style weights and start Stockfish once, before traffic; quit Stockfish on shutdown (ADR 0016)."""
+    await run_in_threadpool(style_engine.load_style_policy)
+    await run_in_threadpool(engine.start_pool)
+    try:
+        yield
+    finally:
+        await run_in_threadpool(engine.shutdown_pool)
+
+
 # No /docs, /redoc or /openapi.json: the engine is a private backend (ENG-AUTH).
-app = FastAPI(title="Gambit Engine", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Gambit Engine", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+
+memory_watch = MemoryWatch(MEMORY_LIMIT_MB, MEMORY_WARN_RATIO)
+
+
+@app.middleware("http")
+async def watch_memory(request: Request, call_next):
+    """After each request: one structured warning when memory crosses 80% of MEMORY_LIMIT_MB (ADR 0017)."""
+    response = await call_next(request)
+    memory_watch.check()
+    return response
+
 
 HTTP_SERVICE_UNAVAILABLE = 503
 

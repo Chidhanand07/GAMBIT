@@ -2,14 +2,14 @@
 model.py — board encoding and the 4096-class move space the style model uses.
 """
 
+import os
 import random
 
 import chess
 import numpy as np
 import pytest
-import torch
 
-from model import NUM_MOVE_CLASSES, StylePolicyNet, encode_board, index_to_from_to, legal_move_mask, move_to_index
+from model import NUM_MOVE_CLASSES, encode_board, index_to_from_to, legal_move_mask, move_to_index
 
 
 def test_encode_board_shape_and_piece_counts():
@@ -63,7 +63,22 @@ def test_legal_move_mask_is_empty_when_mated():
     assert legal_move_mask(mated).sum() == 0
 
 
+def test_model_module_does_not_need_torch():
+    # model.py is runtime code (ADR 0015): the encoding must not pull torch in.
+    import subprocess
+    import sys
+
+    code = "import sys, model; assert 'torch' not in sys.modules"
+    subprocess.run([sys.executable, "-c", code], check=True, cwd=os.path.dirname(os.path.dirname(__file__)))
+
+
+# The torch network is dev-only (scripts/torch_policy.py): these run with requirements-dev.txt.
+
+
 def test_network_outputs_one_logit_per_move_class():
+    torch = pytest.importorskip("torch")
+    from scripts.torch_policy import StylePolicyNet
+
     net = StylePolicyNet()
     x = torch.from_numpy(encode_board(chess.STARTING_FEN)).unsqueeze(0)
     with torch.no_grad():
@@ -73,7 +88,8 @@ def test_network_outputs_one_logit_per_move_class():
 
 
 def test_shipped_weights_load_into_the_network():
-    import os
+    torch = pytest.importorskip("torch")
+    from scripts.torch_policy import StylePolicyNet
 
     path = os.path.join(os.path.dirname(__file__), "..", "style_model.pt")
     if not os.path.exists(path):

@@ -8,7 +8,7 @@ place the code acquires an engine with a controllable fake. By default the fake
 reports "engine unavailable" (None); tests that need an engine use the
 `stockfish` fixture to switch in a FakeStockfish.
 
-The real style model (style_model.pt) is used, so MAVERICK tests exercise the
+The real style model (style_model.npz) is used, so MAVERICK tests exercise the
 real policy network on CPU.
 """
 
@@ -142,7 +142,9 @@ class EngineSwitch:
 
     def __init__(self):
         self.instance = None  # None == engine unavailable
+        self.acquired = 0
         self.released = 0
+        self.failed = 0
 
     def ctx(self, depth=15):
         inst = self.instance
@@ -157,12 +159,14 @@ class EngineSwitch:
 
     def acquire(self, depth=15):
         if self.instance is not None:
+            self.acquired += 1
             self.instance.set_depth(depth)
         return self.instance
 
-    def release(self, sf):
+    def release(self, sf, failed=False):
         if sf is not None:
             self.released += 1
+            self.failed += int(failed)
 
     def status(self):
         return "Engine unavailable" if self.instance is None else "online"
@@ -252,3 +256,17 @@ def real_pool(monkeypatch):
     yield engine._pool
     while not engine._pool.empty():
         engine._pool.get_nowait()
+
+
+# ── GET /health body ─────────────────────────────────────────────────────────
+
+HEALTH_KEYS = {"status", "engine", "memory_rss_mb", "memory_peak_mb"}
+
+
+def health_core(res) -> dict:
+    """The /health body without its memory readings, after checking it has exactly the documented keys."""
+    body = res.json()
+    assert set(body) == HEALTH_KEYS, body
+    for key in ("memory_rss_mb", "memory_peak_mb"):
+        assert body[key] is None or isinstance(body[key], int | float)
+    return {"status": body["status"], "engine": body["engine"]}

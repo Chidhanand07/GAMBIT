@@ -6,7 +6,7 @@ import chess
 import pytest
 
 import main
-from tests.conftest import FakeStockfish
+from tests.conftest import FakeStockfish, health_core
 
 START = chess.STARTING_FEN
 
@@ -15,7 +15,7 @@ START = chess.STARTING_FEN
 
 
 def test_health_reports_engine_unavailable(client):
-    assert client.get("/health").json() == {"status": "ok", "engine": "Engine unavailable"}
+    assert health_core(client.get("/health")) == {"status": "ok", "engine": "Engine unavailable"}
 
 
 def test_health_reports_engine_online(client, stockfish):
@@ -238,7 +238,8 @@ def test_full_game_review_writes_accuracy_and_classifications(monkeypatch, stock
     assert first["san"] == "e4" and first["ply"] == 0 and first["move_number"] == 1
     # Sound early moves are labelled as book.
     assert first["classification"] == "Book"
-    assert stockfish.released == 1  # engine returned to the pool
+    # One lease per move (6 plies), every one returned to the pool (ADR 0016).
+    assert stockfish.acquired == stockfish.released == 6
 
 
 def test_full_game_review_endpoint_queues_work(client, stockfish, monkeypatch):
@@ -306,7 +307,7 @@ def test_full_game_review_ignores_an_empty_pgn(monkeypatch, stockfish):
     monkeypatch.setattr(main, "supabase", db)
     main.run_full_game_analysis(GAME_ID, "")
     assert db.updates == []
-    assert stockfish.released == 1
+    assert stockfish.acquired == stockfish.released == 0  # nothing to analyse, no engine taken
 
 
 def test_full_game_review_survives_a_database_error(monkeypatch, stockfish):
@@ -316,4 +317,4 @@ def test_full_game_review_survives_a_database_error(monkeypatch, stockfish):
 
     monkeypatch.setattr(main, "supabase", Broken())
     main.run_full_game_analysis(GAME_ID, PGN)  # must not raise
-    assert stockfish.released == 1
+    assert stockfish.acquired == stockfish.released == 6

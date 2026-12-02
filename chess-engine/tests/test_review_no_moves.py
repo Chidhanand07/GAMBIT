@@ -41,7 +41,8 @@ def test_a_game_without_moves_is_never_written(db, stockfish, pgn):
     status = main.run_full_game_analysis(GAME_ID, pgn)
     assert db.updates == []
     assert status == review.ANALYSIS_NO_MOVES
-    assert stockfish.released == 1  # the engine still goes back to the pool
+    # No move to analyse: no engine is taken, so none can be left out of the pool (ADR 0016).
+    assert stockfish.acquired == stockfish.released == 0
 
 
 def test_a_real_game_is_written_and_reports_saved(db, stockfish):

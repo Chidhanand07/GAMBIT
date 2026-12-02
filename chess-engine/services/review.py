@@ -3,9 +3,16 @@ Post-game review: PGN -> per-move analysis -> Supabase `games` row update.
 
 Runs as a FastAPI background task (queued by POST /analyse-game). Engine pool
 and Supabase client are looked up through `seams` at call time (ADR 0301).
+
+Memory and priority (ADR 0016): reviews run one at a time (`_REVIEW_SLOT`), and a
+review leases a Stockfish instance per move instead of holding one for the whole
+game, so with one instance a bot move waits for at most one move's analysis.
 """
 
 import io
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from typing import Any
 
 import chess
@@ -43,6 +50,17 @@ ANALYSIS_SAVED = "saved"
 ANALYSIS_NO_MOVES = "no_moves"
 ANALYSIS_ENGINE_UNAVAILABLE = "engine_unavailable"
 ANALYSIS_NOT_SAVED = "not_saved"
+
+# One full-game review at a time, process-wide: a second review queues instead of
+# doubling the engine's memory and CPU (ADR 0016).
+_REVIEW_SLOT = threading.Lock()
+
+# Yields a Stockfish instance for one move's analysis.
+EngineLease = Callable[[], AbstractContextManager[Any]]
+
+
+class EngineGone(Exception):
+    """No instance came back within the background wait, mid-review."""
 
 
 def parse_game_with_moves(pgn: str) -> chess.pgn.Game | None:
@@ -101,8 +119,8 @@ def _average_accuracy(accuracies: list) -> float | None:
     return round(sum(accuracies) / len(accuracies), 1) if accuracies else None
 
 
-def _review_game(sf: Any, game: chess.pgn.Game) -> dict:
-    """Walk the mainline and build the `games` update payload."""
+def _review_game(lease: EngineLease, game: chess.pgn.Game) -> dict:
+    """Walk the mainline and build the `games` update payload; `lease()` lends an engine per move."""
     board = game.board()
     accuracies: dict[chess.Color, list] = {chess.WHITE: [], chess.BLACK: []}
     classifications: dict[chess.Color, list] = {chess.WHITE: [], chess.BLACK: []}
@@ -111,7 +129,9 @@ def _review_game(sf: Any, game: chess.pgn.Game) -> dict:
     move_number = 1
     for ply, move in enumerate(game.mainline_moves()):
         player_color = board.turn
-        entry = {"move_number": move_number, "ply": ply, **_score_ply(sf, board, move, ply)}
+        with lease() as sf:
+            scored = _score_ply(sf, board, move, ply)
+        entry = {"move_number": move_number, "ply": ply, **scored}
         accuracies[player_color].append(entry["accuracy"])
         classifications[player_color].append(entry)
         if entry["classification"] in CRITICAL_CLASSES:
@@ -133,7 +153,7 @@ def _review_game(sf: Any, game: chess.pgn.Game) -> dict:
 def review_pgn(sf: Any, pgn: str) -> dict | None:
     """The `games` update (REVIEW_COLUMNS) for `pgn`, or None when it has no move to review."""
     game = parse_game_with_moves(pgn)
-    return None if game is None else _review_game(sf, game)
+    return None if game is None else _review_game(lambda: nullcontext(sf), game)
 
 
 def game_review_status(seams: EngineSeams, game_id: str) -> str:
@@ -174,25 +194,44 @@ def save_review(seams: EngineSeams, game_id: str, update: dict) -> bool:
     return True
 
 
+def _per_move_lease(seams: EngineSeams) -> EngineLease:
+    """Lease from the pool's background side for one move; a failure inside replaces the instance."""
+
+    @contextmanager
+    def lease() -> Iterator[Any]:
+        sf = seams.get_stockfish_instance(depth=REVIEW_DEPTH)
+        if not sf:
+            raise EngineGone
+        try:
+            yield sf
+        except Exception:
+            seams.release_stockfish_instance(sf, failed=True)
+            raise
+        seams.release_stockfish_instance(sf)
+
+    return lease
+
+
 def run_full_game_analysis(game_id: str, pgn: str, seams: EngineSeams) -> str:
     """
     Analyse every move of `pgn` and write the review to `games` (id = game_id).
-
     Returns one of the ANALYSIS_* values. A game without moves is never
     written: there is nothing to score, and an empty review used to store
-    100 / 100 accuracy (G21).
+    100 / 100 accuracy (G21). One review at a time (ADR 0016).
     """
-    sf = seams.get_stockfish_instance(depth=REVIEW_DEPTH)
-    if not sf:
+    with _REVIEW_SLOT:
+        return _run_review(game_id, pgn, seams)
+
+
+def _run_review(game_id: str, pgn: str, seams: EngineSeams) -> str:
+    game = parse_game_with_moves(pgn)
+    if game is None:
+        print(f"Skipping analysis for {game_id}, PGN has no moves")
+        return ANALYSIS_NO_MOVES
+    try:
+        update = _review_game(_per_move_lease(seams), game)
+    except EngineGone:
         print(f"Skipping analysis for {game_id}, engine unavailable")
         return ANALYSIS_ENGINE_UNAVAILABLE
-    # Note: sf is already acquired from pool; release in finally below
-    try:
-        update = review_pgn(sf, pgn)
-        if update is None:
-            print(f"Skipping analysis for {game_id}, PGN has no moves")
-            return ANALYSIS_NO_MOVES
-        saved = save_review(seams, game_id, update)
-        return ANALYSIS_SAVED if saved else ANALYSIS_NOT_SAVED
-    finally:
-        seams.release_stockfish_instance(sf)
+    saved = save_review(seams, game_id, update)
+    return ANALYSIS_SAVED if saved else ANALYSIS_NOT_SAVED

@@ -20,12 +20,10 @@ import random
 
 import chess
 import numpy as np
-import torch
 
 from engine import get_engine
-from model import encode_board, legal_move_mask
 from services.perspective import MATE_CP, evaluation_for, for_color, line_white_score
-from style_engine import _device, _load_model
+from style_engine import _load_model
 
 BLUNDER_CP = 300  # medium: style move must stay within this loss, else engine best
 HARD_MAX_LOSS = 50  # hard: style move must be near-best, else engine best
@@ -40,36 +38,14 @@ FALLBACK_DEPTH = 12
 def _model_move_ranking(fen: str):
     """
     Rank the position's legal moves by the style model's probability.
-
     Returns a list of (chess.Move, prob) sorted high->low, or None if the model
     isn't loaded. Under-promotions are dropped (the model's move space assumes
-    queen promotion), so only queen promotions are kept.
+    queen promotion), so only queen promotions are kept (StylePolicy.rank).
     """
-    model = _load_model()
-    if model is None:
+    policy = _load_model()
+    if policy is None:
         return None
-
-    board = chess.Board(fen)
-    board_tensor = encode_board(fen)
-    x = torch.from_numpy(board_tensor).unsqueeze(0).to(_device)
-    with torch.no_grad():
-        logits = model(x)[0]
-
-    mask = legal_move_mask(fen)
-    if mask.sum() == 0:
-        return []
-
-    mask_t = torch.from_numpy(mask).to(_device)
-    probs = torch.softmax(logits.masked_fill(~mask_t, float("-inf")), dim=0).cpu().numpy()
-
-    ranked = []
-    for mv in board.legal_moves:
-        if mv.promotion is not None and mv.promotion != chess.QUEEN:
-            continue
-        idx = mv.from_square * 64 + mv.to_square
-        ranked.append((mv, float(probs[idx])))
-    ranked.sort(key=lambda t: t[1], reverse=True)
-    return ranked
+    return policy.rank(chess.Board(fen))
 
 
 def _temperature_sample(ranked, temperature: float) -> chess.Move:

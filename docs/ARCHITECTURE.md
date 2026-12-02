@@ -6,7 +6,7 @@ Three deployable services plus Supabase:
 |---|---|---|---|
 | `frontend/` | Next.js 16 App Router, React 19, TypeScript | Vercel | UI; route handlers for auth, profile, friends, notifications, game history, private-game creation, leaderboard, the computer opponent proxy |
 | `server/` | Node 26, Express 5, Socket.IO, CommonJS | Northflank | Live games: socket identity, matchmaking, moves, clocks, results, rating, review trigger, chat, challenges and rematches |
-| `chess-engine/` | FastAPI, python-chess, Stockfish, PyTorch | Render | Position analysis, full-game review (writes the review columns), the MAVERICK computer opponent |
+| `chess-engine/` | FastAPI, python-chess, Stockfish, numpy (style model) | Render | Position analysis, full-game review (writes the review columns), the MAVERICK computer opponent |
 | `supabase/` | Postgres + Auth | Supabase | Persistent data, RLS, `public.apply_game_result`; schema changes only via `supabase migration new` (SEC-08) |
 
 The rules every change must follow are in [`docs/ENGINEERING_RULES.md`](ENGINEERING_RULES.md).
@@ -159,7 +159,7 @@ seams.py            late-bound dependency lookup through `main`
 engine.py           Stockfish pool (bounded admission: busy → 503 "Engine busy" + Retry-After)
 computer_engine.py  MAVERICK computer opponent: style model supervised by Stockfish
 style_engine.py     style-model loading and /style-move
-model.py            style policy network and board encoding; weights in style_model.pt
+model.py            board encoding and move space (no torch); style_policy.py runs the network in numpy (style_model.npz)
 routers/            health, moves, fen (FEN/move validation), analysis, computer  (APIRouter)
 services/
   perspective.py    the one evaluation-perspective convention (scores are White's view)
