@@ -86,87 +86,141 @@ function usePendingTimer() {
 }
 
 /**
- * Asks MAVERICK (POST /api/maverick-move) for a move and applies it to `game`. Each request is
- * tied to the position it was asked for: a reply that arrives after a new game or a takeback is
- * dropped, so no move is ever applied twice or to the wrong position.
+ * The one request allowed in flight (ADR 0018): `begin` claims the slot (null when taken), `owns`
+ * tells a request it is still current, `end` releases it, and `cancel` forgets it, so a reply that
+ * arrives after a new game or a takeback is dropped.
  */
-export function useMaverickMove({ game, difficulty, refresh, setLastMove, engine }: Options) {
+function useRequestSlot() {
     const [thinking, setThinking] = useState(false);
-    const [engineError, setEngineError] = useState<string | null>(null);
-    /** Consecutive failed requests; reset by a successful move or clearEngineError. */
-    const [failures, setFailures] = useState(0);
-    /** The request in flight, if any; cancel() and every new request replace it. */
     const inFlight = useRef<number | null>(null);
     const nextId = useRef(0);
-    const { long: pendingLong, start: startPending, stop: stopPending } = usePendingTimer();
-    const { report, ping } = engine;
-
-    const maverickMove = useCallback(async () => {
-        if (inFlight.current !== null || game.isGameOver()) return;
-        const id = ++nextId.current;
-        inFlight.current = id;
-        const fen = game.fen();
-        const isCurrent = () => inFlight.current === id && game.fen() === fen;
+    const { long, start, stop } = usePendingTimer();
+    const begin = useCallback((): number | null => {
+        if (inFlight.current !== null) return null;
+        inFlight.current = ++nextId.current;
         setThinking(true);
-        setEngineError(null);
-        startPending();
-        const startedAt = Date.now();
-        const onRetry = (code: EngineErrorCode | null) => {
-            if (code !== 'engine_waking') return;
-            report('waking-reply');
-            void ping();
-        };
-        try {
-            const data = await requestWithRetries(fen, difficulty, { onRetry, isCurrent });
-            if (!data || !isCurrent()) return;
-            report('move-answered');
-            const elapsed = Date.now() - startedAt;
-            if (elapsed < MIN_THINK_MS) await sleep(MIN_THINK_MS - elapsed);
-            if (!isCurrent()) return;
-
-            const result = game.move({
-                from: data.uci.slice(0, 2),
-                to: data.uci.slice(2, 4),
-                promotion: data.uci.slice(4) || 'q',
-            });
-            setFailures(0);
-            if (result) {
-                setLastMove({ from: result.from, to: result.to });
-                playSoundForMove(game, result);
-                refresh();
-                if (game.isGameOver()) playGameEndSound(false);
-            }
-        } catch (e) {
-            if (!isCurrent()) return;
-            setEngineError(failureMessage(e));
-            setFailures((n) => n + 1);
-        } finally {
-            if (inFlight.current === id) {
-                inFlight.current = null;
-                stopPending();
-                setThinking(false);
-            }
-        }
-    }, [game, difficulty, refresh, setLastMove, startPending, stopPending, report, ping]);
-
-    /** Forget the pending request (new game, takeback): its reply, if any, is dropped. */
+        start();
+        return inFlight.current;
+    }, [start]);
+    const owns = useCallback((id: number) => inFlight.current === id, []);
     const cancel = useCallback(() => {
         inFlight.current = null;
-        stopPending();
+        stop();
         setThinking(false);
-    }, [stopPending]);
+    }, [stop]);
+    const end = useCallback(
+        (id: number) => {
+            if (inFlight.current === id) cancel();
+        },
+        [cancel],
+    );
+    return { thinking, pendingLong: long, begin, owns, end, cancel };
+}
 
+/** The engine error shown under the board and the run of consecutive failures (F13). */
+function useEngineFailures() {
+    const [engineError, setEngineError] = useState<string | null>(null);
+    const [failures, setFailures] = useState(0);
+    const failed = useCallback((e: unknown) => {
+        setEngineError(failureMessage(e));
+        setFailures((n) => n + 1);
+    }, []);
+    const succeeded = useCallback(() => setFailures(0), []);
+    const clearShown = useCallback(() => setEngineError(null), []);
     const clearEngineError = useCallback(() => {
         setEngineError(null);
         setFailures(0);
     }, []);
     /** The first failure plus MAX_ENGINE_RETRIES retries; after that only a new game helps. */
     const canRetry = engineError !== null && failures <= MAX_ENGINE_RETRIES;
+    return { engineError, canRetry, failed, succeeded, clearShown, clearEngineError };
+}
+
+interface ReplyHooks {
+    isCurrent: () => boolean;
+    onRetry: (code: EngineErrorCode | null) => void;
+    onAnswered: () => void;
+}
+
+/** MAVERICK's reply for `fen` after at least MIN_THINK_MS, or null once the request is no longer current. */
+async function awaitReply(fen: string, difficulty: Difficulty, hooks: ReplyHooks) {
+    const startedAt = Date.now();
+    const data = await requestWithRetries(fen, difficulty, hooks);
+    if (!data || !hooks.isCurrent()) return null;
+    hooks.onAnswered();
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < MIN_THINK_MS) await sleep(MIN_THINK_MS - elapsed);
+    return hooks.isCurrent() ? data : null;
+}
+
+/** Plays MAVERICK's move (UCI) on `game`, with its sound and the last-move marks. */
+function applyReply(game: Chess, uci: string, effects: Pick<Options, 'refresh' | 'setLastMove'>) {
+    const result = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.slice(4) || 'q' });
+    if (!result) return;
+    effects.setLastMove({ from: result.from, to: result.to });
+    playSoundForMove(game, result);
+    effects.refresh();
+    if (game.isGameOver()) playGameEndSound(false);
+}
+
+/**
+ * Asks MAVERICK (POST /api/maverick-move) for a move and applies it to `game`. Each request is
+ * tied to the position it was asked for: a reply that arrives after a new game or a takeback is
+ * dropped, so no move is ever applied twice or to the wrong position.
+ */
+export function useMaverickMove({ game, difficulty, refresh, setLastMove, engine }: Options) {
+    const slot = useRequestSlot();
+    const outcome = useEngineFailures();
+    const { report, ping } = engine;
+    const { begin, owns, end } = slot;
+    const { failed, succeeded, clearShown } = outcome;
+
+    const onRetry = useCallback(
+        (code: EngineErrorCode | null) => {
+            if (code !== 'engine_waking') return;
+            report('waking-reply');
+            void ping();
+        },
+        [report, ping],
+    );
+
+    const maverickMove = useCallback(async () => {
+        if (game.isGameOver()) return;
+        const id = begin();
+        if (id === null) return;
+        const fen = game.fen();
+        const isCurrent = () => owns(id) && game.fen() === fen;
+        clearShown();
+        try {
+            const data = await awaitReply(fen, difficulty, {
+                isCurrent,
+                onRetry,
+                onAnswered: () => report('move-answered'),
+            });
+            if (!data) return;
+            succeeded();
+            applyReply(game, data.uci, { setLastMove, refresh });
+        } catch (e) {
+            if (isCurrent()) failed(e);
+        } finally {
+            end(id);
+        }
+    }, [game, difficulty, refresh, setLastMove, begin, owns, end, clearShown, succeeded, failed, onRetry, report]);
+
     const retry = () => {
-        if (canRetry) void maverickMove();
+        if (outcome.canRetry) void maverickMove();
     };
     /** "Waking up the engine…" only for a sleeping or never-answered engine (ADR 0018). */
-    const waking = thinking && pendingLabel(engine.warmth, pendingLong ? WAKING_HINT_MS : 0) === 'waking';
+    const waking = slot.thinking && pendingLabel(engine.warmth, slot.pendingLong ? WAKING_HINT_MS : 0) === 'waking';
 
-    return { thinking, waking, engineError, canRetry, retry, clearEngineError, maverickMove, cancel };
+    return {
+        thinking: slot.thinking,
+        waking,
+        engineError: outcome.engineError,
+        canRetry: outcome.canRetry,
+        retry,
+        clearEngineError: outcome.clearEngineError,
+        maverickMove,
+        cancel: slot.cancel,
+    };
 }

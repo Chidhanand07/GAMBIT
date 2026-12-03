@@ -40,10 +40,44 @@ function PlayerName({ name, href }: { name: string; href?: string | null }) {
     );
 }
 
+/** The name, its chips (rating, country, badge) and the colour swatch. */
+function NameRow({ name, nameHref, rating, country, badge, side }: PlayerBarProps) {
+    return (
+        <span className="flex flex-wrap items-center gap-2">
+            <PlayerName name={name} href={nameHref} />
+            {rating && <span className={cn(chip, 'bg-surface text-[12px]')}>{rating}</span>}
+            {country && <span className={cn(chip, 'border-1 border-line text-[11px]')}>{country}</span>}
+            {badge && <span className={cn(chip, 'border-1 border-line text-[11px]')}>{badge}</span>}
+            <span
+                aria-hidden="true"
+                className={cn(
+                    'box-content h-3 w-3 rounded-3 border-1 border-line-muted',
+                    side === 'white' ? 'bg-ink' : 'bg-on-accent',
+                )}
+            />
+        </span>
+    );
+}
+
+/** The draining time bar: gold, coral when time is low. */
+function TimeBar({ percent, low }: { percent: number; low?: boolean }) {
+    return (
+        <span aria-hidden="true" className="block h-[5px] overflow-hidden rounded-pill bg-surface">
+            <span
+                data-testid="time-bar-fill"
+                className={cn(
+                    'block h-full rounded-pill motion-safe:transition-[width] motion-safe:duration-400 motion-safe:ease-[ease]',
+                    low ? 'bg-danger' : 'bg-accent',
+                )}
+                style={{ width: `${percent}%` }}
+            />
+        </span>
+    );
+}
+
 /** A player row above or below the board (Game.dc.html). */
 export function PlayerBar(props: PlayerBarProps) {
-    const { name, nameHref, badge, rating, country, side, avatarUrl, bot = false, online = true, active } = props;
-    const { captures, timePercent, low, clock } = props;
+    const { name, avatarUrl, bot = false, online = true, active, captures, timePercent, low, clock } = props;
     const ring = active ? 'border-accent' : 'border-line-subtle';
     return (
         <div
@@ -63,31 +97,9 @@ export function PlayerBar(props: PlayerBarProps) {
                 className={cn('border-2', ring)}
             />
             <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-                <span className="flex flex-wrap items-center gap-2">
-                    <PlayerName name={name} href={nameHref} />
-                    {rating && <span className={cn(chip, 'bg-surface text-[12px]')}>{rating}</span>}
-                    {country && <span className={cn(chip, 'border-1 border-line text-[11px]')}>{country}</span>}
-                    {badge && <span className={cn(chip, 'border-1 border-line text-[11px]')}>{badge}</span>}
-                    <span
-                        aria-hidden="true"
-                        className={cn(
-                            'box-content h-3 w-3 rounded-3 border-1 border-line-muted',
-                            side === 'white' ? 'bg-ink' : 'bg-on-accent',
-                        )}
-                    />
-                </span>
+                <NameRow {...props} />
                 <span className="min-h-[22px] font-symbols text-[16px] text-ink">{captures}</span>
-                {timePercent !== undefined && (
-                    <span aria-hidden="true" className="block h-[5px] overflow-hidden rounded-pill bg-surface">
-                        <span
-                            className={cn(
-                                'block h-full rounded-pill motion-safe:transition-[width] motion-safe:duration-400 motion-safe:ease-[ease]',
-                                low ? 'bg-danger' : 'bg-accent',
-                            )}
-                            style={{ width: `${timePercent}%` }}
-                        />
-                    </span>
-                )}
+                {timePercent !== undefined && <TimeBar percent={timePercent} low={low} />}
             </span>
             {clock}
         </div>

@@ -5,6 +5,7 @@
  * when an output is missing, the wrong size or stale, when the mark stops being flat, or when the
  * old 3D app icon comes back anywhere in the frontend.
  */
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { SHARE_IMAGE_ALT } from '@/features/landing/siteCopy'
@@ -23,7 +24,10 @@ test('the mark is flat: dark green rounded square (22% radius), gold knight, no 
     expect(SOURCE).toContain('viewBox="0 0 100 100"')
     expect(SOURCE).toMatch(/<rect width="100" height="100" rx="22" ry="22" fill="#1B3A2B"\/>/)
     expect(SOURCE).toContain('fill="#EFBF5B"')
-    expect(SOURCE).not.toMatch(/Gradient|<filter|<image|<pattern|opacity/i)
+    // Elements and attributes only: comments may mention words like "gradients".
+    const markup = SOURCE.replace(/<!--[\s\S]*?-->/g, '')
+    expect(markup).not.toMatch(/<(linearGradient|radialGradient|filter|image|pattern|mask)\b/)
+    expect(markup).not.toMatch(/\s(opacity|fill-opacity|filter|style)=/)
 })
 
 test('variants: square for iOS, and a maskable one with the knight inside the safe zone', () => {
@@ -63,17 +67,15 @@ test('the ICO encoder writes a directory the reader understands', () => {
     expect(brand.icoSizes(brand.encodeIco([{ size: 16, data: png }, { size: 256, data: png }]))).toEqual([16, 256])
 })
 
-/** Every file under `dir` (skipping build output and dependencies). */
-function walk(dir: string): string[] {
-    return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-        if (['node_modules', '.next', 'coverage', 'test-results', 'playwright-report'].includes(e.name)) return []
-        const full = path.join(dir, e.name)
-        return e.isDirectory() ? walk(full) : [full]
-    })
+/** Every file git tracks under frontend/: untracked local files can never affect the result. */
+function trackedFiles(): string[] {
+    const out = execFileSync('git', ['ls-files', '-z', '--', '.'], { cwd: FRONTEND, encoding: 'utf8' })
+    return out.split('\0').filter(Boolean).map((f) => path.join(FRONTEND, f))
 }
 
-test('the 3D app icon is gone: no file and no reference anywhere in the frontend', () => {
-    const files = walk(FRONTEND)
+test('the 3D app icon is gone: no tracked file and no reference anywhere in the frontend', () => {
+    const files = trackedFiles()
+    expect(files.length).toBeGreaterThan(100)
     expect(files.filter((f) => /gambit-app-icon|gambit-mark-128|avatar-default\.png/.test(f))).toEqual([])
     const self = path.join(FRONTEND, '__tests__/brand/brandAssets.test.ts')
     const referencing = files

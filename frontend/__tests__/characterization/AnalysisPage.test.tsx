@@ -50,7 +50,6 @@ jest.mock('@/lib/engine/stockfishEngine', () => {
     }
 })
 
-const ENGINE_URL = 'http://127.0.0.1:3001/api/analysis/engine'
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
 const ENGINE_BODY = {

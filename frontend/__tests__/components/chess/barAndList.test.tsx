@@ -27,13 +27,13 @@ describe('PlayerBar', () => {
         expect(screen.getByText('♟♟ +1')).toHaveClass('font-symbols')
         expect(screen.getByText('clock')).toBeInTheDocument()
         expect(container.firstElementChild).toHaveClass('border-accent')
-        expect(container.querySelector<HTMLElement>('[style*="width"]')!.style.width).toBe('40%')
+        expect(screen.getByTestId('time-bar-fill').style.width).toBe('40%')
     })
 
     test('not to move: subtle ring; low time turns the bar coral', () => {
         const { container } = render(<PlayerBar name="me" side="white" active={false} timePercent={5} low />)
         expect(container.firstElementChild).toHaveClass('border-line-subtle')
-        expect(container.querySelector('[style*="width"]')).toHaveClass('bg-danger')
+        expect(screen.getByTestId('time-bar-fill')).toHaveClass('bg-danger')
     })
 })
 

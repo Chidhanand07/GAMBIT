@@ -85,6 +85,7 @@ export function Avatar(props: AvatarProps) {
             </span>
             {status && (
                 <span
+                    data-presence={status}
                     className={cn(
                         'absolute -bottom-[2px] -right-[2px] box-content rounded-full border-bg-base',
                         dot,
