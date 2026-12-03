@@ -533,6 +533,16 @@ describe('site menu', () => {
         ])
     })
 
+    test('Home always goes to the landing page, even signed in; only the logo goes to the lobby [item 5]', async () => {
+        render(<AppHeader />)
+        await act(async () => {})
+        expect(profile).not.toBeNull()
+        expect(screen.getByText('Gambit').closest('a')).toHaveAttribute('href', '/lobby')
+        click(screen.getByRole('button', { name: 'Menu' }))
+        const home = within(screen.getByRole('menu', { name: 'Site' })).getByRole('menuitem', { name: 'Home' })
+        expect(home).toHaveAttribute('href', '/')
+    })
+
     test('ArrowDown moves focus through the menu items', () => {
         render(<AppHeader />)
         click(screen.getByRole('button', { name: 'Menu' }))
