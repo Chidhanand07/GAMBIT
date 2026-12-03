@@ -19,6 +19,37 @@ import { DEFAULT_SETTINGS } from '@/features/settings/model'
 import { SettingsProvider } from '@/features/settings/SettingsProvider'
 import { settingsStore } from '../helpers/settingsStore'
 
+/** A fake Stockfish worker (ADR 0025): records the UCI commands and lets a test emit lines. */
+const fakeWorker = {
+    created: 0,
+    terminated: 0,
+    sent: [] as string[],
+    onLine: null as ((line: string) => void) | null,
+    onError: null as (() => void) | null,
+    emit(line: string, _fen: string) { fakeWorker.onLine?.(line) },
+    fail() { fakeWorker.onError?.() },
+    reset() { Object.assign(fakeWorker, { created: 0, terminated: 0, sent: [], onLine: null, onError: null }) },
+}
+jest.mock('@/lib/engine/stockfishEngine', () => {
+    const actual = jest.requireActual('@/lib/engine/stockfishEngine')
+    return {
+        ...actual,
+        createStockfishEngine: (onError: () => void) => {
+            fakeWorker.created++
+            fakeWorker.onError = onError
+            const worker = {
+                postMessage: (c: string) => fakeWorker.sent.push(c),
+                terminate: () => { fakeWorker.terminated++ },
+                onmessage: null as null | ((e: { data: string }) => void),
+                onerror: null,
+            }
+            const engine = actual.uciEngine(worker, onError)
+            fakeWorker.onLine = (line: string) => worker.onmessage?.({ data: line })
+            return engine
+        },
+    }
+})
+
 const ENGINE_URL = 'http://127.0.0.1:3001/api/analysis/engine'
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
@@ -32,6 +63,7 @@ let fetchMock: jest.Mock
 let writeText: jest.Mock
 
 beforeEach(() => {
+    fakeWorker.reset()
     delete process.env.NEXT_PUBLIC_SOCKET_URL
     // F14: the engine's real body (chess-engine analyse_position), not { score, best_move, pv }.
     fetchMock = jest.fn(async () => jsonResponse(ENGINE_BODY))
@@ -74,7 +106,7 @@ describe('initial render', () => {
         expect(sq('e1')).toHaveAccessibleName('e1, white king')
         // was: '1a' — [F-100] Analysis.dc.html draws no coordinates, so the default is off
         expect(sq('a1').textContent).toBe('')
-        expect(screen.getByText('Stockfish 16')).toBeInTheDocument()
+        expect(screen.getByText('Stockfish 18')).toBeInTheDocument()
         expect(screen.getByText('Enable engine to evaluate the current position.')).toBeInTheDocument()
         expect(screen.getByText(EMPTY_MOVES)).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Analysis' })).toHaveAttribute('aria-pressed', 'true')
@@ -254,85 +286,88 @@ describe('moves and navigation', () => {
     })
 })
 
-describe('engine', () => {
-    // F14: the engine sends no PV, so none is shown.
-    test('toggle on: posts {fen, depth: 18} after 500 ms and renders score and best move', async () => {
+describe('engine (Stockfish in a Web Worker, ADR 0025)', () => {
+    // Was: POST {fen, depth: 18} to the game server's /api/analysis/engine after 500 ms. The engine
+    // now runs in the browser; the worker is faked here (jsdom has no Worker or wasm).
+    const OFF_NOTE = 'Enable engine to evaluate the current position.'
+    const ON_NOTE = 'Engine on. Evaluating the current position in your browser.'
+    const info = (fen: string, rest: string) => fakeWorker.emit(`info depth 18 seldepth 22 multipv 1 ${rest}`, fen)
+    const turnOn = async () => {
+        click(engineSwitch())
+        await act(async () => {})
+    }
+
+    test('toggle on: starts the worker, asks after 150 ms per position, renders the evaluation', async () => {
         jest.useFakeTimers()
         render(<AnalysisPage />)
-        click(engineSwitch())
+        expect(fakeWorker.created).toBe(0) // not loaded until the switch is turned on
+        await turnOn()
         expect(engineSwitch()).toHaveAttribute('aria-checked', 'true')
-        // was: 'Analyzing position…' spinner
-        expect(screen.getByText('Engine on. Evaluating the current position.')).toBeInTheDocument()
-        act(() => { jest.advanceTimersByTime(499) })
-        expect(fetchMock).not.toHaveBeenCalled()
-        await act(async () => { jest.advanceTimersByTime(1) })
-        expect(fetchMock.mock.calls).toEqual([[ENGINE_URL, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ fen: START_FEN, depth: 18 }),
-        }]])
-        // eval bar (was: its printed label) + engine readout
+        expect(screen.getByText(ON_NOTE)).toBeInTheDocument()
+        expect(fakeWorker.created).toBe(1)
+        expect(fakeWorker.sent).toEqual(['uci', 'isready'])
+        act(() => { jest.advanceTimersByTime(149) })
+        expect(fakeWorker.sent).toHaveLength(2)
+        act(() => { jest.advanceTimersByTime(1) })
+        expect(fakeWorker.sent.slice(2)).toEqual([`position fen ${START_FEN}`, 'go depth 18'])
+        act(() => info(START_FEN, 'score cp 34 nodes 1 pv e2e4 e7e5'))
         expect(screen.getByRole('img', { name: 'Evaluation bar: +0.3' })).toBeInTheDocument()
-        // [F-103] was: a free-form readout with a "d18" tag — now "Game info" rows (Game.dc.html)
         const readout = screen.getByRole('group', { name: 'Engine evaluation' })
         const rows = Array.from(readout.children).map(r => Array.from(r.children).map(c => c.textContent))
-        expect(rows).toEqual([['Evaluation', '+0.3'], ['Best move', 'e7e5'], ['Depth', '18']])
-        expect(screen.getByText('+0.3')).toBeInTheDocument()
-        expect(screen.getByText('e7e5')).toBeInTheDocument()
-        expect(screen.queryByText(/^[a-h][1-8][a-h][1-8] [a-h][1-8]/)).toBeNull()
-        // new position re-queries
+        expect(rows).toEqual([['Evaluation', '+0.3'], ['Best move', 'e2e4'], ['Depth', '18'], ['Line', 'e2e4 e7e5']])
+        expect(fetchMock).not.toHaveBeenCalled() // no server round trip
+        // A new position stops the search and asks again; the old search's lines are ignored.
         playE4()
-        await act(async () => { jest.advanceTimersByTime(500) })
-        expect(fetchMock).toHaveBeenCalledTimes(2)
-        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ fen: AFTER_E4, depth: 18 })
-        // toggle off clears data
-        click(engineSwitch())
-        expect(screen.getByText('Enable engine to evaluate the current position.')).toBeInTheDocument()
+        act(() => { jest.advanceTimersByTime(150) })
+        expect(fakeWorker.sent.slice(4)).toEqual(['stop', `position fen ${AFTER_E4}`, 'go depth 18'])
+        act(() => fakeWorker.emit('info depth 19 score cp 40 pv g1f3', START_FEN))
+        act(() => fakeWorker.emit('bestmove g1f3', START_FEN))
         expect(screen.queryByRole('group', { name: 'Engine evaluation' })).toBeNull()
-        expect(screen.getByRole('img', { name: 'Evaluation bar: no evaluation' })).toBeInTheDocument()
-    })
-
-    test('uses NEXT_PUBLIC_SOCKET_URL when set; negative score renders without plus', async () => {
-        process.env.NEXT_PUBLIC_SOCKET_URL = 'http://sock.test'
-        fetchMock.mockImplementation(async () => jsonResponse({ best_move: 'd2d4', evaluation: { type: 'cp', value: -126 } }))
-        jest.useFakeTimers()
-        render(<AnalysisPage />)
-        click(engineSwitch())
-        await act(async () => { jest.advanceTimersByTime(500) })
-        expect(fetchMock.mock.calls[0][0]).toBe('http://sock.test/api/analysis/engine')
-        expect(screen.getByText('-1.3')).toBeInTheDocument()
+        // Black to move: the engine's score is Black's, the page shows White's.
+        act(() => info(AFTER_E4, 'score cp 126 pv c7c5'))
         expect(screen.getByRole('img', { name: 'Evaluation bar: -1.3' })).toBeInTheDocument()
-        delete process.env.NEXT_PUBLIC_SOCKET_URL
+        // toggle off: the worker is terminated and the evaluation cleared
+        click(engineSwitch())
+        expect(fakeWorker.terminated).toBe(1)
+        expect(screen.getByText(OFF_NOTE)).toBeInTheDocument()
+        expect(screen.queryByRole('group', { name: 'Engine evaluation' })).toBeNull()
+        expect(screen.getByRole('img', { name: /Evaluation bar: off/ })).toHaveAttribute('aria-disabled', 'true')
     })
 
-    // F14 (was: 'a fetch failure is swallowed and keeps the spinner').
-    test('a fetch failure shows "Engine unavailable" instead of a spinner', async () => {
-        fetchMock.mockImplementation(async () => { throw new Error('offline') })
+    test('clicking through moves stays instant: only the position the board rests on is evaluated', async () => {
         jest.useFakeTimers()
         render(<AnalysisPage />)
-        click(engineSwitch())
-        await act(async () => { jest.advanceTimersByTime(500) })
+        playE4()
+        click(sq('e7'))
+        click(sq('e5'))
+        await turnOn()
+        click(screen.getByRole('button', { name: 'First move' }))
+        click(screen.getByRole('button', { name: 'Next move' }))
+        click(screen.getByRole('button', { name: 'Next move' }))
+        act(() => { jest.advanceTimersByTime(150) })
+        expect(fakeWorker.sent.filter((c) => c.startsWith('position'))).toHaveLength(1)
+    })
+
+    // F14: a broken engine reads "Engine unavailable", never a 0.0 evaluation.
+    test('a worker that cannot run shows "Engine unavailable" instead of a 0.0 evaluation', async () => {
+        jest.useFakeTimers()
+        render(<AnalysisPage />)
+        await turnOn()
+        act(() => fakeWorker.fail())
         expect(screen.getByRole('alert')).toHaveTextContent(/Engine unavailable/)
-        expect(screen.queryByText('Engine on. Evaluating the current position.')).toBeNull()
-    })
-
-    test('F14: an engine error status shows "Engine unavailable", never a 0.0 evaluation', async () => {
-        fetchMock.mockImplementation(async () => ({ ok: false, status: 503, json: async () => ({ error: 'engine_busy' }) }))
-        jest.useFakeTimers()
-        render(<AnalysisPage />)
-        click(engineSwitch())
-        await act(async () => { jest.advanceTimersByTime(500) })
-        expect(screen.getByText(/Engine unavailable/)).toBeInTheDocument()
+        expect(screen.queryByText(ON_NOTE)).toBeNull()
         expect(screen.queryByText('0.0')).toBeNull()
         expect(screen.queryByText('+0.0')).toBeNull()
     })
 
-    test('F14: a mate score is shown as M<n>', async () => {
-        fetchMock.mockImplementation(async () => jsonResponse({ best_move: 'd8h4', evaluation: { type: 'mate', value: -1 } }))
+    test('F14: a mate score is shown as M<n>, from White\'s side', async () => {
         jest.useFakeTimers()
         render(<AnalysisPage />)
-        click(engineSwitch())
-        await act(async () => { jest.advanceTimersByTime(500) })
-        expect(screen.getByText('-M1')).toBeInTheDocument()
+        await turnOn()
+        act(() => { jest.advanceTimersByTime(150) })
+        // White to move, "mate -1": White is mated in 1, so Black mates: "-M1" from White's side.
+        act(() => info(START_FEN, 'score mate -1 pv f2f3'))
+        expect(screen.getAllByText('-M1').length).toBeGreaterThan(0)
         expect(screen.getByRole('img', { name: 'Evaluation bar: -M1' })).toBeInTheDocument()
     })
 })
