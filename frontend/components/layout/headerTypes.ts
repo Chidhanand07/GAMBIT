@@ -40,7 +40,10 @@ export type HeaderSession =
 
 /** App routes the header links to. */
 export interface HeaderRoutes {
+    /** The site menu's Home: the landing page, for everyone. */
     home: string;
+    /** Where the logo goes: the lobby once signed in, else the landing (ADR 0026). */
+    logo: string;
     signIn: string;
     signUp: string;
     leaderboard: string;

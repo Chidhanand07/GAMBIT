@@ -556,11 +556,13 @@ describe('accessibility [A4]', () => {
     }, AXE_TIMEOUT_MS)
 })
 
-describe('the logo link [ADR 0022]', () => {
+describe('the logo link [ADR 0026]', () => {
     const logo = () => screen.getByText('Gambit').closest('a')!
+    const SESSION_COOKIE = 'sb-proj-auth-token'
+    afterEach(() => { document.cookie = `${SESSION_COOKIE}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/` })
 
     test('signed in: the logo goes to the lobby', async () => {
-        render(<AppHeaderContainer signedIn />)
+        render(<AppHeaderContainer />)
         await act(async () => {})
         expect(logo()).toHaveAttribute('href', '/lobby')
     })
@@ -572,14 +574,22 @@ describe('the logo link [ADR 0022]', () => {
         expect(logo()).toHaveAttribute('href', '/')
     })
 
-    test('while the profile loads, the server-rendered answer is used, so the link never changes', async () => {
+    test('while the profile loads, the session cookie decides, so the link does not change when it arrives', async () => {
+        document.cookie = `${SESSION_COOKIE}=base64-x; path=/`
         loading = true
         profile = null
-        const { rerender } = render(<AppHeaderContainer signedIn />)
+        const { rerender } = render(<AppHeaderContainer />)
         expect(logo()).toHaveAttribute('href', '/lobby')
         loading = false
         profile = { ...ME }
-        rerender(<AppHeaderContainer signedIn />)
+        rerender(<AppHeaderContainer />)
         expect(logo()).toHaveAttribute('href', '/lobby')
+    })
+
+    test('while the profile loads without a session cookie, the landing page', async () => {
+        loading = true
+        profile = null
+        render(<AppHeaderContainer />)
+        expect(logo()).toHaveAttribute('href', '/')
     })
 })

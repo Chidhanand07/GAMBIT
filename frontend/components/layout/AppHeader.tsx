@@ -50,7 +50,7 @@ export function AppHeader({ nav, routes, session, onlineCount }: AppHeaderProps)
     return (
         <header className="box-border px-8 pt-4">
             <div className="mx-auto box-border flex max-w-[1280px] flex-wrap items-center gap-x-6 gap-y-[10px] rounded-24 border-1 border-line bg-surface-header py-[10px] pl-[14px] pr-3 shadow-header">
-                <HeaderLogo href={routes.home} />
+                <HeaderLogo href={routes.logo} />
                 <NavPill links={nav.links} current={nav.current} rest={nav.rest} />
                 {session.status === 'loading' && (
                     <div
