@@ -86,7 +86,7 @@ export function useLogin(): LoginState {
         proceed();
     };
 
-    const onGoogle = () => void startGoogleSignIn(setError);
+    const onGoogle = () => void startGoogleSignIn(setError, searchParams.get('redirect'));
 
     return { identifier, password, error, loading, onIdentifier, onPassword, onSubmit, onGoogle, secondFactor };
 }

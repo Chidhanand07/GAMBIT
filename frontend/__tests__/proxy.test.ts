@@ -133,14 +133,16 @@ describe('session refresh', () => {
 })
 
 describe('matcher (allow-list, NX-09)', () => {
+    /** The unconditional entries: protected page prefixes. */
+    const prefixes = config.matcher.filter((m): m is string => typeof m === 'string')
     const matches = (path: string) =>
-        config.matcher.some((pattern) => {
+        prefixes.some((pattern) => {
             const prefix = pattern.replace('/:path*', '')
             return path === prefix || path.startsWith(`${prefix}/`)
         })
 
     test('lists exactly the protected page prefixes', () => {
-        expect(config.matcher).toEqual([
+        expect(prefixes).toEqual([
             '/lobby/:path*',
             '/game/:path*',
             '/profile/:path*',
@@ -156,4 +158,40 @@ describe('matcher (allow-list, NX-09)', () => {
         '%s is not matched: the proxy never runs there',
         (path) => expect(matches(path)).toBe(false),
     )
+})
+
+describe('an OAuth code that landed on a page [ADR 0023]', () => {
+    const conditional = config.matcher.filter((m) => typeof m !== 'string')
+
+    test('the only conditional matcher runs on pages whose URL has a `code` query', () => {
+        expect(conditional).toEqual([
+            { source: '/((?!api/|auth/|_next/|.*\\..*).*)', has: [{ type: 'query', key: 'code' }] },
+        ])
+        const source = new RegExp(`^${(conditional[0] as { source: string }).source}$`)
+        expect(source.test('/')).toBe(true)
+        expect(source.test('/lobby')).toBe(true)
+        expect(source.test('/auth/callback')).toBe(false)
+        expect(source.test('/api/settings')).toBe(false)
+        expect(source.test('/favicon.ico')).toBe(false)
+    })
+
+    test('/?code= (Supabase fell back to the Site URL) is forwarded to the callback with the same code', async () => {
+        const res = await visit('/?code=abc123')
+        expect(res.status).toBe(307)
+        expect(res.headers.get('location')).toBe('http://localhost/auth/callback?code=abc123')
+        expect(getClaims).not.toHaveBeenCalled()
+    })
+
+    test('a `next` travels along, validated', async () => {
+        expect((await visit('/?code=c1&next=/game/g1')).headers.get('location')).toBe(
+            'http://localhost/auth/callback?code=c1&next=%2Fgame%2Fg1',
+        )
+        expect((await visit('/?code=c1&next=//evil.example')).headers.get('location')).toBe(
+            'http://localhost/auth/callback?code=c1&next=%2Flobby',
+        )
+    })
+
+    test('a protected page with a code is forwarded too, before any session check', async () => {
+        expect((await visit('/lobby?code=c2')).headers.get('location')).toBe('http://localhost/auth/callback?code=c2')
+    })
 })
