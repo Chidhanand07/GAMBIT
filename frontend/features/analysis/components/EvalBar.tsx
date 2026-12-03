@@ -18,7 +18,10 @@ interface EvalBarProps {
 export function EvalBar({ data, enabled, flipped }: EvalBarProps) {
     const m = evalBarModel({ data, enabled, flipped });
     return (
-        <div className="flex shrink-0 flex-col items-center gap-1" title={m.disabled ? EVAL_BAR_DISABLED_HINT : undefined}>
+        <div
+            className="flex shrink-0 flex-col items-center gap-1"
+            title={m.disabled ? EVAL_BAR_DISABLED_HINT : undefined}
+        >
             <div
                 role="img"
                 aria-label={m.label}

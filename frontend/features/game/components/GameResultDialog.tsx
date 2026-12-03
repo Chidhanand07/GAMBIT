@@ -13,7 +13,8 @@ const ICONS = {
     aborted: 'M4 22V4M4 4h13l-2 4 2 4H4',
 } as const;
 
-const PRIMARY = 'flex min-h-[52px] items-center justify-center rounded-pill border-0 bg-accent text-[16px] font-bold text-on-accent no-underline';
+const PRIMARY =
+    'flex min-h-[52px] items-center justify-center rounded-pill border-0 bg-accent text-[16px] font-bold text-on-accent no-underline';
 const SECONDARY =
     'flex min-h-[48px] items-center justify-center rounded-pill border-1.5 border-line-muted bg-transparent text-[15px] font-semibold text-ink no-underline';
 
