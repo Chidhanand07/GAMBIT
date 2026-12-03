@@ -85,3 +85,33 @@ describe('requestEngineAnalysis', () => {
         await expect(requestEngineAnalysis('FEN')).rejects.toThrow()
     })
 })
+
+describe('the line starts where it was loaded [item 2]', () => {
+    const { Chess } = jest.requireActual('chess.js')
+    const { replayTo, stepIndex, gameFromPgn, START_FEN } = jest.requireActual('@/features/analysis/board')
+    const SICILIAN = 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
+
+    test('replayTo replays from the line start, not the standard position', () => {
+        const g = new Chess(SICILIAN)
+        const history = [g.move('Nf3'), g.move('d6')]
+        expect(replayTo(history, -1, SICILIAN).fen()).toBe(SICILIAN)
+        expect(replayTo(history, 0, SICILIAN).fen()).toBe('rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2')
+        expect(replayTo([], -1).fen()).toBe(START_FEN)
+    })
+
+    test('a PGN with a [FEN] tag starts from that position', () => {
+        const pgn = `[SetUp "1"]\n[FEN "${SICILIAN}"]\n\n2. Nf3 d6 *`
+        const { startFen, history } = gameFromPgn(pgn)
+        expect(startFen).toBe(SICILIAN)
+        expect(replayTo(history, 0, startFen).fen()).toContain('5N2')
+    })
+
+    test('stepIndex: back, forward, first and last, clamped', () => {
+        expect(stepIndex(1, 3, -1)).toBe(0)
+        expect(stepIndex(-1, 3, -1)).toBe(-1)
+        expect(stepIndex(2, 3, 1)).toBe(2)
+        expect(stepIndex(1, 3, 'first')).toBe(-1)
+        expect(stepIndex(-1, 3, 'last')).toBe(2)
+        expect(stepIndex(-1, 0, 'last')).toBe(-1)
+    })
+})
