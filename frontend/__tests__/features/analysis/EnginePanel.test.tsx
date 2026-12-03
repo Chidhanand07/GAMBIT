@@ -9,7 +9,7 @@ const rowsOf = (el: HTMLElement) => Array.from(el.children).map(r => Array.from(
 
 describe('EnginePanel readout', () => {
     test('evaluation, best move, depth and (when sent) the first eight moves of the line', () => {
-        const data = { score: 0.35, mate: null, best_move: 'e2e4', pv: 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7' }
+        const data = { score: 0.35, mate: null, best_move: 'e2e4', depth: 18, pv: 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7' }
         render(<EnginePanel enabled onToggle={jest.fn()} data={data} failed={false} />)
         const readout = screen.getByRole('group', { name: 'Engine evaluation' })
         expect(rowsOf(readout)).toEqual([

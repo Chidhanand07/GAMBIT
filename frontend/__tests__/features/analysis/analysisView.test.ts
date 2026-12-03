@@ -1,14 +1,15 @@
 import { normalizeFen } from '@/features/analysis/board'
-import { whiteShare } from '@/features/analysis/components/EvalBar'
+import { whitePercent } from '@/features/analysis/evalBar'
 import { QUICK_POSITIONS, isShowing } from '@/features/analysis/quickPositions'
 
-describe('whiteShare (eval bar split)', () => {
-    test('50/50 without an evaluation, proportional within ±6, clamped beyond', () => {
-        expect(whiteShare(null)).toBe(50)
-        expect(whiteShare({ score: 3, mate: null, best_move: 'e2e4' })).toBe(75)
-        expect(whiteShare({ score: -1.5, mate: null, best_move: 'e2e4' })).toBe(37.5)
-        expect(whiteShare({ score: 100, mate: 2, best_move: 'e2e4' })).toBe(100)
-        expect(whiteShare({ score: -100, mate: -1, best_move: 'e2e4' })).toBe(0)
+// Was whiteShare with a ±6 clamp; the bar now clamps at ±10 pawns (ADR 0025), same cases.
+describe('whitePercent (eval bar split)', () => {
+    test('50/50 without an evaluation, proportional within ±10, a forced mate fills the bar', () => {
+        expect(whitePercent(null)).toBe(50)
+        expect(whitePercent({ score: 3, mate: null, best_move: 'e2e4' })).toBe(65)
+        expect(whitePercent({ score: -1.5, mate: null, best_move: 'e2e4' })).toBe(42.5)
+        expect(whitePercent({ score: 100, mate: 2, best_move: 'e2e4' })).toBe(100)
+        expect(whitePercent({ score: -100, mate: -1, best_move: 'e2e4' })).toBe(0)
     })
 })
 

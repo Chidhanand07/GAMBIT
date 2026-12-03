@@ -54,15 +54,15 @@ export function useFriends({ activeTab, profile, isOwnProfile }: FriendsArgs) {
 
     // Keyed on the profile id rather than the profile object, so a refetch does not reload.
     // Friends load on each visit to the Overview (its Friends card) and to the Friends tab;
-    // incoming requests on each visit to your own Friends tab, after the friends list.
+    // incoming requests on each visit to your own Friends tab, in parallel with the friends list
+    // (independent requests: no waterfall).
     useEffect(() => {
         if (!listShown || !profileId) return;
-        const loadFriends = async () => {
+        void Promise.all([
             // Pass userId so public profiles can also show friends
-            await loadList(() => fetchFriendsOf(profileId), setFriends, setFriendsLoading);
-            if (pendingShown) await loadList(fetchPendingFriendRequests, setPendingRequests, setPendingLoading);
-        };
-        void loadFriends();
+            loadList(() => fetchFriendsOf(profileId), setFriends, setFriendsLoading),
+            pendingShown ? loadList(fetchPendingFriendRequests, setPendingRequests, setPendingLoading) : null,
+        ]);
     }, [listShown, pendingShown, profileId]);
 
     const respondToRequest = async (friendshipId: string, action: FriendRequestAction) => {

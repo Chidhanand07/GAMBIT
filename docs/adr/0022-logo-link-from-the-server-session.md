@@ -1,6 +1,6 @@
 # 0022. The header logo links to the lobby when signed in, decided on the server
 
-- Status: accepted
+- Status: superseded by ADR 0026 (pages static again)
 - Date: 2026-12-03
 
 ## Context

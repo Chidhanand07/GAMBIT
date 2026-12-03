@@ -34,8 +34,8 @@ function useCopyLabel() {
 }
 
 /**
- * Wires the analysis screen: the local board and its line (useAnalysisBoard), the engine
- * evaluation through the game server's /api/analysis/engine (useEngineAnalysis), PGN/FEN import,
+ * Wires the analysis screen: the local board and its line (useAnalysisBoard), Stockfish in a Web
+ * Worker in the browser (useEngineAnalysis, ADR 0025), PGN/FEN import,
  * and, with `gameId`, a finished game's moves and stored review (useGameAnalysis, F-134).
  */
 export function AnalysisContainer({ gameId = null }: { gameId?: string | null }) {
@@ -87,7 +87,7 @@ export function AnalysisContainer({ gameId = null }: { gameId?: string | null })
 
     return (
         <AnalysisView
-            evalBar={<EvalBar data={engine.engineData} />}
+            evalBar={<EvalBar data={engine.engineData} enabled={engine.engineEnabled} flipped={flipped} />}
             board={
                 <Board
                     fen={fen}

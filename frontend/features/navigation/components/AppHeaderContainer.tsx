@@ -5,6 +5,7 @@ import { AppHeader } from '@/components/layout/AppHeader';
 import type { HeaderNotifications, HeaderSession } from '@/components/layout/headerTypes';
 import { useProfile } from '@/components/ProfileProvider';
 import { usePresence } from '@/components/PresenceProvider';
+import { useSessionHint } from '@/lib/auth/sessionHint';
 import { loadBrowserClient } from '@/lib/supabase/lazyClient';
 import { useNotifications, type NotificationError } from '../hooks/useNotifications';
 import { HEADER_ROUTES, hidesAppHeader, logoHref, navStateFor } from '../navLinks';
@@ -53,9 +54,9 @@ const userView = (profile: NavProfile) => {
  * ChallengeListener's. Not shown on the live game screen (Game.dc.html has no header), nor on
  * the landing page, which renders a SeededAppHeader itself.
  */
-export default function AppHeaderContainer({ signedIn = false }: { signedIn?: boolean }) {
+export default function AppHeaderContainer() {
     const pathname = usePathname();
-    return hidesAppHeader(pathname) ? null : <ConnectedAppHeader pathname={pathname} signedIn={signedIn} />;
+    return hidesAppHeader(pathname) ? null : <ConnectedAppHeader pathname={pathname} />;
 }
 
 /**
@@ -65,7 +66,7 @@ export default function AppHeaderContainer({ signedIn = false }: { signedIn?: bo
  */
 export function SeededAppHeader({ viewer }: { viewer: Viewer }) {
     const pathname = usePathname();
-    return <ConnectedAppHeader pathname={pathname} seed={viewer} signedIn={viewer.status === 'signed-in'} />;
+    return <ConnectedAppHeader pathname={pathname} seed={viewer} />;
 }
 
 /** The profile to show: the provider's once it has loaded, else the server's view of the viewer. */
@@ -75,15 +76,11 @@ function useHeaderProfile(seed: Viewer | undefined): { profile: NavProfile | nul
     return { profile: seed.status === 'signed-in' ? seed.profile : null, loading: false };
 }
 
-interface ConnectedProps {
-    pathname: string;
-    seed?: Viewer;
-    /** The server's session check for this request (ADR 0022): picks where the logo links. */
-    signedIn: boolean;
-}
-
-function ConnectedAppHeader({ pathname, seed, signedIn }: ConnectedProps) {
+function ConnectedAppHeader({ pathname, seed }: { pathname: string; seed?: Viewer }) {
     const { profile, loading } = useHeaderProfile(seed);
+    // Where the logo links (ADR 0026): no per-request server work, so pages stay static.
+    const cookieHint = useSessionHint();
+    const signedInHint = seed?.status === 'signed-in' || cookieHint;
     const { onlineCount } = usePresence();
     const notifications = useHeaderNotifications(profile?.id);
 
@@ -98,6 +95,6 @@ function ConnectedAppHeader({ pathname, seed, signedIn }: ConnectedProps) {
     else if (profile)
         session = { status: 'signed-in', user: userView(profile), notifications, onSignOut: () => void signOut() };
 
-    const routes = { ...HEADER_ROUTES, home: logoHref(signedIn, loading, profile !== null) };
+    const routes = { ...HEADER_ROUTES, logo: logoHref(signedInHint, loading, profile !== null) };
     return <AppHeader nav={navStateFor(pathname)} routes={routes} session={session} onlineCount={onlineCount} />;
 }

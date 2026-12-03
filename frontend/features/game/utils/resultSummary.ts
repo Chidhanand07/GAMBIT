@@ -30,22 +30,26 @@ export const REASON_TEXT: Record<EndReason, string> = {
 };
 
 /**
- * The server's reason ('Checkmate', 'Time', 'Threefold repetition', 'Agreement', …;
- * server/src/domain/adjudication.js REASON) or a lower-case variant, as an EndReason.
+ * How the server's reason text (server/src/domain/adjudication.js REASON: 'Checkmate', 'Time',
+ * 'Threefold repetition', 'Agreement', …) or a lower-case variant maps to an EndReason. Checked in
+ * order; the first match wins.
  */
+const REASON_PATTERNS: readonly (readonly [RegExp, EndReason])[] = [
+    [/checkmate/, 'checkmate'],
+    [/resign/, 'resignation'],
+    [/^time$|timeout|flag|on time/, 'timeout'],
+    [/stalemate/, 'stalemate'],
+    [/agree/, 'agreement'],
+    [/repetition/, 'repetition'],
+    [/insufficient/, 'insufficient_material'],
+    [/fifty/, 'fifty_move'],
+    [/abandon/, 'abandonment'],
+    [/abort/, 'aborted'],
+];
+
 export function normalizeReason(raw: string | null | undefined): EndReason {
     const r = (raw ?? '').toLowerCase();
-    if (r.includes('checkmate')) return 'checkmate';
-    if (r.includes('resign')) return 'resignation';
-    if (r === 'time' || r.includes('timeout') || r.includes('flag') || r.includes('on time')) return 'timeout';
-    if (r.includes('stalemate')) return 'stalemate';
-    if (r.includes('agree')) return 'agreement';
-    if (r.includes('repetition')) return 'repetition';
-    if (r.includes('insufficient')) return 'insufficient_material';
-    if (r.includes('fifty')) return 'fifty_move';
-    if (r.includes('abandon')) return 'abandonment';
-    if (r.includes('abort')) return 'aborted';
-    return 'other';
+    return REASON_PATTERNS.find(([pattern]) => pattern.test(r))?.[1] ?? 'other';
 }
 
 export type Outcome = 'win' | 'loss' | 'draw' | 'aborted';

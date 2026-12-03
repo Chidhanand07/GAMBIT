@@ -26,7 +26,7 @@ test('status text and dot per friend; Away from the away set', () => {
     expect(line('ann')).toHaveTextContent('Online')
     expect(line('ben')).toHaveTextContent('Away')
     expect(line('cid')).toHaveTextContent('Offline')
-    const dot = (name: string) => line(name).querySelector('span > span')!
+    const dot = (name: string) => line(name).querySelector('[data-presence]')!
     expect(dot('ann')).toHaveClass('bg-success')
     expect(dot('ben')).toHaveClass('bg-accent')
     expect(dot('cid')).toHaveClass('bg-ink-disabled')

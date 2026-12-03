@@ -1,4 +1,5 @@
 import { Icon } from '@/components/ui/Icon';
+import { stepIndex } from '../board';
 
 const ROUND = 'flex h-12 w-12 items-center justify-center rounded-full border-1 border-line bg-surface p-0 text-ink';
 
@@ -19,9 +20,9 @@ interface BoardControlsProps {
     onFlip: () => void;
 }
 
-/** Index each navigation button jumps to, clamped to the line. */
+/** Index each navigation button jumps to: the same rule as the keyboard (stepIndex). */
 function targets(current: number, total: number): number[] {
-    return [-1, Math.max(-1, current - 1), Math.min(total - 1, current + 1), total - 1];
+    return (['first', -1, 1, 'last'] as const).map((step) => stepIndex(current, total, step));
 }
 
 /** First / previous / next / last and Flip board, with the position announced to screen readers. */

@@ -1,6 +1,5 @@
 import { Icon } from '@/components/ui/Icon';
 import { InfoRow } from '@/components/ui/InfoRow';
-import { ANALYSIS_DEPTH } from '@/lib/api/analysis';
 import { cn } from '@/lib/design/cn';
 import { formatEvaluation } from '../evaluation';
 import type { EngineAnalysis } from '../types';
@@ -9,8 +8,8 @@ const PV_SHOWN = 8;
 
 export const ENGINE_NOTES = {
     off: 'Enable engine to evaluate the current position.',
-    on: 'Engine on. Evaluating the current position.',
-    failed: 'Engine unavailable. It will try again on the next move.',
+    on: 'Engine on. Evaluating the current position in your browser.',
+    failed: 'Engine unavailable in this browser. Turn it off and on to try again.',
 } as const;
 
 function EngineSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
@@ -44,7 +43,7 @@ function Readout({ data }: { data: EngineAnalysis }) {
         <div aria-label="Engine evaluation" role="group" className="flex flex-col">
             <InfoRow label="Evaluation" value={formatEvaluation(data)} />
             <InfoRow label="Best move" value={data.best_move} />
-            <InfoRow label="Depth" value={String(ANALYSIS_DEPTH)} />
+            {data.depth !== undefined && <InfoRow label="Depth" value={String(data.depth)} />}
             {data.pv && <InfoRow label="Line" value={data.pv.split(' ').slice(0, PV_SHOWN).join(' ')} wrap />}
         </div>
     );
@@ -69,7 +68,7 @@ export function EnginePanel({ enabled, onToggle, data, failed }: EnginePanelProp
                 <div className="flex min-w-0 flex-col">
                     <span className="flex items-center gap-2 font-display text-[18px] font-semibold">
                         <Icon name="chart" className="text-accent" />
-                        Stockfish 16
+                        Stockfish 18
                     </span>
                     <span
                         role={showFailure ? 'alert' : undefined}

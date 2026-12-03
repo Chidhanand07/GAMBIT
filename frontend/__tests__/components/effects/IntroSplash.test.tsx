@@ -31,7 +31,8 @@ describe('IntroSplash', () => {
         expect(splash).toHaveClass('gsplash');
         expect(splash.querySelectorAll('.gsp')).toHaveLength(90);
         expect((splash.querySelector('.gsp') as HTMLElement).style.getPropertyValue('--x')).toBe('-354px');
-        expect(splash.querySelector('.gsk svg')).not.toBeNull();
+        // The flat brand mark (ADR 0020) is an image now, not an inline SVG knight.
+        expect(splash.querySelector('.gsk img[data-brand-mark]')).not.toBeNull();
         // F-113: the wordmark is one image of six composited letters (no letter-spacing animation).
         const wordmark = screen.getByRole('img', { name: 'GAMBIT' })
         expect(wordmark).toHaveClass('gsw')

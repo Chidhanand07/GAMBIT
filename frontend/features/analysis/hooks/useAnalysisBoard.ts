@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { Chess, type Move, type Square } from 'chess.js';
-import { gameFromFen, gameFromPgn, replayTo, resolveSquareClick } from '../board';
+import { gameFromFen, gameFromPgn, replayTo, resolveSquareClick, START_FEN, stepIndex } from '../board';
 import { useArrowKeyNavigation, type NavigationStep } from './useArrowKeyNavigation';
 
 /** The selected square and its legal targets. */
@@ -23,16 +23,18 @@ function useSelection() {
 export function useAnalysisBoard() {
     const [game, setGame] = useState<Chess>(() => new Chess());
     const [moveHistory, setMoveHistory] = useState<Move[]>([]);
+    /** Where the line begins: the standard position, a loaded FEN, or a PGN's [FEN] tag. */
+    const [startFen, setStartFen] = useState(START_FEN);
     const [currentMoveIndex, setCurrentMoveIndex] = useState(-1);
     const { selectedSquare, legalTargets, setSelectedSquare, setLegalTargets, clearSelection } = useSelection();
 
     const navigateToMove = useCallback(
         (index: number) => {
-            setGame(replayTo(moveHistory, index));
+            setGame(replayTo(moveHistory, index, startFen));
             setCurrentMoveIndex(index);
             clearSelection();
         },
-        [moveHistory, clearSelection],
+        [moveHistory, startFen, clearSelection],
     );
 
     const handleSquareClick = useCallback(
@@ -56,27 +58,28 @@ export function useAnalysisBoard() {
     );
 
     const stepBy = useCallback(
-        (delta: NavigationStep) => {
-            const next = Math.min(moveHistory.length - 1, Math.max(-1, currentMoveIndex + delta));
-            navigateToMove(next);
-        },
+        (step: NavigationStep) => navigateToMove(stepIndex(currentMoveIndex, moveHistory.length, step)),
         [moveHistory.length, currentMoveIndex, navigateToMove],
     );
     useArrowKeyNavigation(stepBy);
 
     /** Replace the whole line, put the cursor on its last move and drop the selection (F14). */
-    const loadLine = (g: Chess, history: Move[]) => {
+    const loadLine = (g: Chess, history: Move[], start: string) => {
         setGame(g);
+        setStartFen(start);
         setMoveHistory(history);
         setCurrentMoveIndex(history.length - 1);
         clearSelection();
     };
     /** Start a fresh line from `fen` (throws on an invalid FEN). */
-    const loadPosition = (fen: string) => loadLine(gameFromFen(fen), []);
+    const loadPosition = (fen: string) => {
+        const g = gameFromFen(fen);
+        loadLine(g, [], g.fen());
+    };
     /** Load a PGN and jump to its last move (throws on an invalid PGN). */
     const loadPgn = (pgn: string) => {
-        const { game: g, history } = gameFromPgn(pgn);
-        loadLine(g, history);
+        const { game: g, history, startFen: start } = gameFromPgn(pgn);
+        loadLine(g, history, start);
     };
 
     const nav = { navigateToMove, handleSquareClick, loadPosition, loadPgn };

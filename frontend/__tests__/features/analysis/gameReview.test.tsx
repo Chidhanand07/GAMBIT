@@ -2,8 +2,16 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import AnalysisPage from '@/app/analysis/page';
 import { classificationSummary } from '@/features/analysis/components/GameReviewPanel';
 import { gameIdFrom } from '@/features/analysis/components/AnalysisRoute';
-import { routeParams } from '../../helpers/params';
 import { jsonResponse } from '../../characterization/fakeSocket';
+
+// The page is static and reads `?game=` in the browser (ADR 0026): the URL's query comes from here.
+let query = '';
+jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(query) }));
+/** Render /analysis with this URL query. */
+function renderAt(params: Record<string, string>) {
+    query = new URLSearchParams(params).toString();
+    return render(<AnalysisPage />);
+}
 
 const GAME = {
     id: 'g1',
@@ -30,7 +38,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('/analysis?game=<id> [F-134]', () => {
     test("loads the game: its moves on the board, each side's accuracy and classifications", async () => {
-        render(<AnalysisPage searchParams={routeParams({ game: 'g1' })} />);
+        renderAt({ game: 'g1' });
         expect(screen.getByText('Loading the game…')).toBeInTheDocument();
         const review = await screen.findByRole('region', { name: 'Game review' });
         expect(fetchMock).toHaveBeenCalledWith('/api/games/g1/analysis');
@@ -44,18 +52,18 @@ describe('/analysis?game=<id> [F-134]', () => {
     });
 
     test('a game that cannot be shown says why', async () => {
-        render(<AnalysisPage searchParams={routeParams({ game: 'other' })} />);
+        renderAt({ game: 'other' });
         expect(await screen.findByRole('alert')).toHaveTextContent('Game not found');
     });
 
     test('signed out: asked to sign in', async () => {
         fetchMock.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: 'Not authenticated' }) })
-        render(<AnalysisPage searchParams={routeParams({ game: 'g1' })} />)
+        renderAt({ game: 'g1' })
         expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to open this game.')
     })
 
     test('without ?game= nothing is fetched and no review is shown', () => {
-        render(<AnalysisPage searchParams={routeParams({})} />);
+        renderAt({});
         expect(fetchMock).not.toHaveBeenCalled();
         expect(screen.queryByRole('region', { name: 'Game review' })).toBeNull();
     });

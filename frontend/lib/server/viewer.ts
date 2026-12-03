@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { unstable_rethrow } from 'next/navigation';
 import type { Viewer, ViewerProfile } from '@/types/viewer';
 import { getVerifiedUserId } from './identity';
@@ -52,7 +53,7 @@ async function resolveViewer(): Promise<Viewer> {
  * failure, or a slow Supabase, gives `unknown` (F-173). Next's own signals (dynamic usage during
  * the build) are rethrown, so the route still renders per request.
  */
-export async function getViewer(): Promise<Viewer> {
+export const getViewer = cache(async function getViewer(): Promise<Viewer> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<Viewer>((resolve) => {
         timer = setTimeout(() => {
@@ -69,28 +70,4 @@ export async function getViewer(): Promise<Viewer> {
     } finally {
         clearTimeout(timer);
     }
-}
-
-/** The session check behind the header logo must not hold up every page (ADR 0022). */
-export const SIGNED_IN_TIMEOUT_MS = 1500;
-
-/**
- * Is this request signed in? Verified claims only (`getVerifiedUserId`: a local JWKS check, no
- * profile query), for choices every page makes on the server, like where the logo links. Reads
- * the cookies (the page renders per request); never throws; false on failure or past
- * SIGNED_IN_TIMEOUT_MS, so the logo then links to the landing.
- */
-export async function isViewerSignedIn(): Promise<boolean> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), SIGNED_IN_TIMEOUT_MS);
-    });
-    try {
-        return (await Promise.race([getVerifiedUserId(), timedOut])) !== null;
-    } catch (e) {
-        unstable_rethrow(e);
-        return false;
-    } finally {
-        clearTimeout(timer);
-    }
-}
+});

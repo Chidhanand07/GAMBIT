@@ -12,6 +12,8 @@ export interface EngineAnalysis {
     best_move: string;
     /** Space-separated UCI principal variation, when the engine sends one. */
     pv?: string;
+    /** Search depth reached (the in-browser engine reports it as it deepens). */
+    depth?: number;
 }
 
 /** Search depth the analysis page always requests (shown in the readout's "Depth" row). */

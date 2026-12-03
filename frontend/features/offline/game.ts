@@ -45,7 +45,11 @@ export function resultText(game: Chess, playerColor: Side, resigned: boolean) {
 }
 
 /** How a finished game against MAVERICK ended, from the player's side (GameResultDialog, ADR 0019). */
-export function offlineOutcome(game: Chess, playerColor: Side, resigned: boolean): { outcome: Outcome; reason: EndReason } {
+export function offlineOutcome(
+    game: Chess,
+    playerColor: Side,
+    resigned: boolean,
+): { outcome: Outcome; reason: EndReason } {
     if (resigned) return { outcome: 'loss', reason: 'resignation' };
     if (game.isCheckmate()) return { outcome: game.turn() === playerColor ? 'loss' : 'win', reason: 'checkmate' };
     if (game.isStalemate()) return { outcome: 'draw', reason: 'stalemate' };
